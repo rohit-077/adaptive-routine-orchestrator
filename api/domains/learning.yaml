@@ -1,0 +1,97 @@
+domain:
+  id: learning
+  label: Learning
+  icon: "📚"
+
+  default_goal:
+    title: "Make daily progress on a defined roadmap"
+    horizon: week
+    success_metric: "≥ 7 hrs of focused study per week, mapped to roadmap"
+    priority_default: 2
+
+  default_constraints:
+    - kind: energy
+      spec: { min_level: medium }
+      hard: false
+
+  rules:
+    hard:
+      - id: learn_daily_minimum
+        text: "Minimum 60–90 minutes of focused learning per day."
+        rationale: "Below 60 min, ramp-up cost dominates and progress stalls."
+        enforcement:
+          kind: spacing
+          spec: { min_minutes_per_day: 60, block_kinds: [deep_work, review] }
+      - id: learn_break_between
+        text: "At least 10–15 minutes between deep-work blocks."
+        rationale: "Consolidation + cognitive recovery."
+        enforcement:
+          kind: spacing
+          spec: { min_minutes_between: 10, block_kinds: [deep_work, review, shallow] }
+      - id: learn_goal_alignment
+        text: "Every learning block must map to the defined roadmap."
+        rationale: "Time on study without alignment → drift and zero goal progress."
+        enforcement:
+          kind: custom
+          spec: { require: "block.goal_id NOT NULL AND goal.domain == 'learning'" }
+    soft:
+      - id: learn_deepwork_cap
+        text: "Prefer deep-work sessions ≤ 120 minutes."
+        rationale: ">2h continuous focus drops quality and triggers next-day burnout."
+        enforcement:
+          kind: time_window
+          spec: { max_minutes: 120, block_kinds: [deep_work] }
+      - id: learn_morning_priority
+        text: "Schedule the hardest learning block earlier in the day."
+        rationale: "Peak cognition window for most users."
+        enforcement:
+          kind: time_window
+          spec: { prefer_before: "12:00", block_kinds: [deep_work] }
+      - id: learn_distraction_control
+        text: "Phone and notifications off during deep work."
+        rationale: "Phone interruptions are the highest-frequency failure mode for deep work."
+        enforcement: { kind: custom, spec: null }
+    preferences:
+      - id: learn_active_recall
+        text: "Include active recall or testing in each learning session."
+        rationale: "Active recall outperforms re-reading for retention."
+        enforcement: { kind: custom, spec: null }
+      - id: learn_spaced_repetition
+        text: "Review fresh material within 24–48 hours."
+        rationale: "Captures the spaced-repetition retention sweet spot."
+        enforcement: { kind: custom, spec: null }
+      - id: learn_single_focus
+        text: "One topic per deep-work block."
+        rationale: "Context-switching costs ~15 min per switch."
+        enforcement: { kind: custom, spec: null }
+
+  tips:
+    - { id: learn_tip_recall, text: "Active recall beats re-reading. Close the notes and quiz yourself.", trigger: null }
+    - { id: learn_tip_one_topic, text: "One topic per deep-work block. Context-switching is expensive.", trigger: null }
+    - { id: learn_tip_teach, text: "Explain the concept aloud — gaps in understanding surface fast.", trigger: null }
+    - { id: learn_tip_sleep_consolidate, text: "Sleep consolidates today's learning. Don't trade it for one more chapter.", trigger: low_energy }
+    - { id: learn_tip_streak, text: "You're on a study streak — the next block is the easiest one to commit to.", trigger: streak_3 }
+
+  block_kinds: [deep_work, shallow, review]
+
+  planner_hints:
+    preferred_times:
+      - { bucket: morning,   score: 0.9 }
+      - { bucket: afternoon, score: 0.6 }
+      - { bucket: evening,   score: 0.5 }
+      - { bucket: night,     score: 0.2 }
+    typical_duration_min: [60, 120]
+    min_spacing_hours: 0
+    dependencies: [sleep, fitness, mental]
+
+  seed_patterns:
+    - "Deep-work blocks in morning have higher completion than evening."
+    - "Back-to-back study sessions >3h without a break trigger burnout next day."
+    - "Study right after heavy exercise has lower completion."
+    - "Reviewing notes within 24h boosts retention vs cramming."
+
+  demo_goal_examples:
+    - "Finish LangGraph course"
+    - "Read 1 paper per week"
+    - "Build ARO portfolio project"
+    - "Prep for system design interview"

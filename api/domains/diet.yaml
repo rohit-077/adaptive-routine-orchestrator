@@ -1,0 +1,91 @@
+domain:
+  id: diet
+  label: Diet
+  icon: "🥗"
+
+  default_goal:
+    title: "Eat aligned with body composition goal"
+    horizon: week
+    success_metric: "≥ 5 of 7 days hit protein + calorie target"
+    priority_default: 3
+
+  default_constraints:
+    - kind: budget
+      spec: { monthly_limit: null }
+      hard: true
+
+  rules:
+    hard:
+      - id: diet_protein_target
+        text: "Hit your daily protein target (~1.6–2.2 g/kg)."
+        rationale: "Protein floor for satiety, recovery, and lean mass — prerequisite for any fitness goal."
+        enforcement:
+          kind: custom
+          spec: { metric: protein_g, min_per_day_g_per_kg: [1.6, 2.2] }
+      - id: diet_hydration_min
+        text: "Drink ~30–40 ml of water per kg of bodyweight each day."
+        rationale: "Cognitive performance and energy degrade fast under hydration debt."
+        enforcement:
+          kind: custom
+          spec: { metric: water_ml, min_per_day_ml_per_kg: [30, 40] }
+      - id: diet_calorie_alignment
+        text: "Daily intake aligned with goal (cut / maintain / bulk)."
+        rationale: "Without calorie alignment, fitness goals stall regardless of training."
+        enforcement:
+          kind: custom
+          spec: { metric: kcal, target_band_pct: 10, ref: "user.calorie_target" }
+    soft:
+      - id: diet_limit_ultraprocessed
+        text: "Limit ultra-processed and deep-fried food (not zero)."
+        rationale: "Inflammatory; correlates with energy crashes and sleep latency."
+        enforcement:
+          kind: forbid_tag
+          spec: { tag: ultraprocessed, max_per_week: 2, block_kinds: [meal] }
+      - id: diet_meal_spacing
+        text: "Prefer 3–5 hours between main meals."
+        rationale: "Stabilises hunger cues; reduces snacking drift."
+        enforcement:
+          kind: spacing
+          spec: { min_hours_between: 3, max_hours_between: 5, kind_match: meal, tag: main }
+    preferences:
+      - id: diet_home_cooked_bias
+        text: "Prefer home-cooked meals."
+        rationale: "Better portion + ingredient control vs takeout."
+        enforcement: { kind: custom, spec: null }
+      - id: diet_fiber_target
+        text: "Aim for 25–35 g of fiber per day."
+        rationale: "Digestive health and satiety."
+        enforcement: { kind: custom, spec: null }
+      - id: diet_consistent_meal_times
+        text: "Stable eating schedule day to day."
+        rationale: "Improves circadian alignment and metabolic stability."
+        enforcement: { kind: custom, spec: null }
+
+  tips:
+    - { id: diet_tip_water_before, text: "Drink a glass of water before each meal — reduces overeating.", trigger: null }
+    - { id: diet_tip_protein_first, text: "Eat protein first in a mixed meal — better satiety, smaller glucose spike.", trigger: null }
+    - { id: diet_tip_prep_weekend, text: "Sunday meal prep raises weekday meal adherence by ~30%.", trigger: weekend }
+    - { id: diet_tip_walk_after, text: "A 10-min walk after dinner blunts the post-meal glucose spike.", trigger: null }
+    - { id: diet_tip_sleep_hunger, text: "Poor sleep raises hunger hormones the next day. Defend your sleep window.", trigger: low_energy }
+
+  block_kinds: [meal, meal_prep, grocery]
+
+  planner_hints:
+    preferred_times:
+      breakfast: { window: "07:00-09:30", required: true }
+      lunch:     { window: "12:00-14:00", required: true }
+      dinner:    { window: "18:30-20:30", required: true }
+    typical_duration_min: [20, 45]
+    min_spacing_hours: 3
+    dependencies: [fitness, sleep, mental]
+
+  seed_patterns:
+    - "Skipped breakfasts correlate with afternoon energy crashes → impacts deep-work blocks."
+    - "Dinners scheduled after 21:00 lower sleep quality by self-report."
+    - "Meal prep on weekends improves weekday meal adherence by ~30%."
+
+  demo_goal_examples:
+    - "Hit 120g protein daily"
+    - "Cook at home 5 days a week"
+    - "Lean cut — sustained calorie deficit"
+    - "Cut snacking after 9 PM"

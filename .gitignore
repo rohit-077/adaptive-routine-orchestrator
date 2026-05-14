@@ -1,0 +1,54 @@
+# secrets
+.env
+.env.local
+.env.*.local
+
+# python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# node
+node_modules/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# os
+.DS_Store
+Thumbs.db
+
+# editors / local tooling
+.vscode/
+.idea/
+*.swp
+.claude/
+.playwright-mcp/
+
+# local dev
+*.db
+*.sqlite3
+postgres-data/
+redis-data/
+
+# langfuse / observability
+langfuse-data/
+
+# scratch notes / working docs
+*.txt
+!requirements*.txt
+

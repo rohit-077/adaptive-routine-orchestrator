@@ -1,0 +1,104 @@
+domain:
+  id: sleep
+  label: Sleep
+  icon: "😴"
+
+  default_goal:
+    title: "Sleep 7+ hours consistently"
+    horizon: week
+    success_metric: "≥ 7h sleep on ≥ 6 of 7 nights"
+    priority_default: 1
+
+  default_constraints:
+    - kind: sleep
+      spec: { min_hours: 7, window_start: "23:00", window_end: "07:00" }
+      hard: true
+
+  rules:
+    hard:
+      - id: sleep_min_duration
+        text: "Minimum 7 hours of sleep."
+        rationale: "Sleep debt cascades into every other domain."
+        enforcement:
+          kind: time_window
+          spec: { min_hours: 7, ref: "sleep.window" }
+      - id: sleep_consistency
+        text: "Sleep and wake within ±30–45 minutes of your target times."
+        rationale: "Circadian consistency dominates total hours for sleep quality."
+        enforcement:
+          kind: time_window
+          spec: { variance_minutes_max: 45, ref: "sleep.window_start" }
+      - id: sleep_protected
+        text: "No plan or routine may cut sleep below the minimum."
+        rationale: "Plans that compromise sleep cascade into next-day failure across all domains."
+        enforcement:
+          kind: custom
+          spec: { negotiator_invariant: alternatives_must_not_reduce_sleep_below_min }
+    soft:
+      - id: sleep_no_screens
+        text: "Avoid screens 30–60 minutes before bed."
+        rationale: "Blue light + cognitive arousal delay sleep onset."
+        enforcement:
+          kind: time_window
+          spec:
+            forbid_within_hours_before: { ref: "sleep.window_start", hours: 0.75 }
+            tag: screen
+      - id: sleep_winddown_block
+        text: "Reserve a 20–30 minute wind-down block before sleep."
+        rationale: "Lowers sleep onset latency."
+        enforcement:
+          kind: time_window
+          spec:
+            required_block: wind_down
+            min_minutes: 20
+            max_minutes: 30
+            before_ref: "sleep.window_start"
+      - id: sleep_no_late_caffeine
+        text: "Avoid caffeine after 14:00."
+        rationale: "Caffeine half-life is ~6 hours."
+        enforcement:
+          kind: time_window
+          spec: { forbid_after: "14:00", tag: caffeine }
+    preferences:
+      - id: sleep_morning_light
+        text: "Get sunlight within 1 hour of waking."
+        rationale: "Anchors the circadian clock."
+        enforcement: { kind: custom, spec: null }
+      - id: sleep_cool_dark_room
+        text: "Cool, dark room. Phone face-down or out of the bedroom."
+        rationale: "Environmental fundamentals beat any sleep-tracking gadget."
+        enforcement: { kind: custom, spec: null }
+      - id: sleep_nap_limit
+        text: "Naps under 30 minutes, before 15:00."
+        rationale: "Long or late naps compress tonight's sleep window."
+        enforcement:
+          kind: time_window
+          spec: { max_minutes: 30, forbid_after: "15:00", block_kinds: [nap] }
+
+  tips:
+    - { id: sleep_tip_wake_consistency, text: "A consistent wake time matters more than a consistent bedtime.", trigger: null }
+    - { id: sleep_tip_morning_light, text: "10 min of morning sunlight anchors your circadian clock.", trigger: null }
+    - { id: sleep_tip_nap_cap, text: "Cap daytime naps at 20 min, before 15:00. Anything longer compresses tonight.", trigger: null }
+    - { id: sleep_tip_after_short, text: "Last night was short — protect tonight's window. Skip late commitments.", trigger: low_energy }
+    - { id: sleep_tip_streak, text: "You've hit your sleep target three nights running. Don't break it for one late episode.", trigger: streak_3 }
+
+  block_kinds: [sleep, wind_down, nap]
+
+  planner_hints:
+    preferred_times:
+      wind_down: { bucket: night, score: 1.0 }
+      sleep:     { bucket: night, score: 1.0 }
+    typical_duration_min: [420, 540]
+    min_spacing_hours: 16
+    dependencies: [fitness, diet, learning, career, mental]
+
+  seed_patterns:
+    - "Late workouts (after 20:00) delay sleep onset by ~30 min."
+    - "Late meals (after 21:00) reduce sleep quality self-reports."
+    - "Screen-heavy evening work correlates with harder wake-ups next day."
+
+  demo_goal_examples:
+    - "Sleep 7.5 hrs every night"
+    - "Fix sleep schedule — in bed by 11 PM"
+    - "Stop phone in bed"
+    - "Wake up at 6 AM consistently"

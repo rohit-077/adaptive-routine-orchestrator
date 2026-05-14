@@ -1,0 +1,63 @@
+# ARO Scoring — global constants
+# Source of truth: docs/architecture/scoring_system.md
+# Bump scoring_config_version on any change; re-run eval suite before shipping.
+
+scoring_config_version: "1.0.0"
+
+# §1.2 — hard severity ceiling (proportional formula stays uncapped, value clamped before scoring)
+hard_severity_cap: 3.0
+
+# §2.1 — per-user-domain difficulty multiplier
+difficulty_multiplier:
+  easy:   0.7
+  medium: 1.0
+  hard:   1.5
+
+# §3 — orchestrator-opinion category multiplier (constants, not user-tunable)
+category_multiplier:
+  sleep:    1.5
+  fitness:  1.3
+  diet:     1.2
+  mental:   1.2
+  learning: 1.1
+  career:   1.0
+
+# §5.2 — final dynamic-state clamp; combined ceiling 1.5 × 1.5 × 2.0 = 4.5×
+dynamic_state:
+  clamp_min: 0.5
+  clamp_max: 2.0
+  llm_adjust_min: -0.5
+  llm_adjust_max: 0.5
+
+  # §5.2.1 — deterministic rules base. Adjustments are additive on a 1.0 baseline.
+  rules_base:
+    sleep_debt_3of7:                # rolling sleep < 7h on >= 3 of last 7 nights
+      sleep:   +0.4
+      fitness: -0.3
+    mood_low_or_stress_high:        # check-in mood<=2 OR stress>=3 yesterday
+      mental:  +0.2
+      career:  -0.1
+    soreness_high:                  # check-in soreness >= 3 yesterday
+      fitness: -0.3
+    adherence_low_struggling:       # adherence<50% AND low energy signal in domain
+      same_domain: -0.2
+    adherence_low_slacking:         # adherence<50% AND normal energy signal
+      same_domain: +0.2
+    adherence_high:                 # adherence>85% in domain over 7d
+      same_domain: -0.15
+    streak_seven:                   # streak >= 7 in domain
+      same_domain: -0.1
+
+# §7 — weekly correction layer
+weekly_correction:
+  decay_curve_exponent: 1.3         # extra = streak ^ 1.3 when streak > 1
+  streak_threshold: 1               # below this, no extra penalty
+
+# §10 — explicit allowlist of rules whose difficulty_multiplier MUST stay 1.0.
+# Boot validation rejects any rules.yaml entry with difficulty_scaling=false
+# that is NOT on this list, and any entry on this list with difficulty_scaling=true.
+non_scaling_rules:
+  - sleep_min_duration
+  - sleep_protected
+  - learn_goal_alignment
+  - career_honor_commitments

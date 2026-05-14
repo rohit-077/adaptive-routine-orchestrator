@@ -1,0 +1,103 @@
+domain:
+  id: fitness
+  label: Fitness
+  icon: "💪"
+
+  default_goal:
+    title: "Exercise 3+ times per week"
+    horizon: week
+    success_metric: "≥ 3 workout blocks completed per 7-day window"
+    priority_default: 2
+
+  default_constraints:
+    - kind: energy
+      spec: { min_level: medium }
+      hard: false
+
+  rules:
+    hard:
+      - id: fit_recovery_after_intense
+        text: "No back-to-back high-intensity days."
+        rationale: "Back-to-back high-intensity days reduce next-day completion and raise injury risk."
+        enforcement:
+          kind: spacing
+          spec: { min_hours_between: 20, kind_match: exercise, intensity: high }
+      - id: fit_injury_guard
+        text: "Skip or modify the workout if fatigue or soreness is high."
+        rationale: "Training through high fatigue compounds into injury and lost weeks."
+        enforcement:
+          kind: custom
+          spec: { signal: "checkin.energy<=2 OR checkin.soreness>=3" }
+      - id: fit_min_weekly_sessions
+        text: "At least 3 sessions per week."
+        rationale: "Below 3 sessions, fitness adaptation stalls."
+        enforcement:
+          kind: spacing
+          spec: { min_per_week: 3, kind: exercise }
+    soft:
+      - id: fit_no_late_workout
+        text: "Avoid workouts within 2 hours of sleep."
+        rationale: "Late-evening exertion delays sleep onset."
+        enforcement:
+          kind: time_window
+          spec:
+            forbid_within_hours_before: { ref: "sleep.window_start", hours: 2 }
+            block_kinds: [exercise]
+      - id: fit_post_meal_gap
+        text: "Prefer 60–90 minutes after a heavy meal before training."
+        rationale: "GI discomfort during exercise → block skipped."
+        enforcement:
+          kind: spacing
+          spec:
+            min_minutes_after: { kind: meal, tag: heavy }
+            target_kind: exercise
+            minutes: 60
+      - id: fit_session_duration_cap
+        text: "Avoid sessions longer than 90 minutes."
+        rationale: "Returns diminish past 90 min; fatigue cost rises sharply."
+        enforcement:
+          kind: time_window
+          spec: { max_minutes: 90, block_kinds: [exercise] }
+    preferences:
+      - id: fit_morning_pref
+        text: "Prefer morning training."
+        rationale: "Morning workouts have higher historical completion."
+        enforcement: { kind: custom, spec: null }
+      - id: fit_steps_baseline
+        text: "Aim for 6k–10k steps per day."
+        rationale: "Daily movement floor for general health."
+        enforcement: { kind: custom, spec: null }
+      - id: fit_progressive_overload
+        text: "Gradual load or rep increase week over week."
+        rationale: "Adaptation requires gradual progressive overload."
+        enforcement: { kind: custom, spec: null }
+
+  tips:
+    - { id: fit_tip_walk, text: "A 10-min walk after meals improves digestion and afternoon energy.", trigger: null }
+    - { id: fit_tip_sleep_over_preworkout, text: "Sleep before a workout matters more than any pre-workout snack.", trigger: null }
+    - { id: fit_tip_consistency, text: "Three 30-min sessions beat one 90-min session for adherence.", trigger: null }
+    - { id: fit_tip_hydrate, text: "Drink 500ml water 30 min before exercising.", trigger: pre_workout }
+    - { id: fit_tip_skip_recover, text: "One missed workout is data, not a failure. Pick up the next slot.", trigger: after_skip }
+
+  block_kinds: [exercise]
+
+  planner_hints:
+    preferred_times:
+      - { bucket: morning,   score: 0.8 }
+      - { bucket: afternoon, score: 0.5 }
+      - { bucket: evening,   score: 0.3 }
+      - { bucket: night,     score: 0.0 }
+    typical_duration_min: [30, 75]
+    min_spacing_hours: 20
+    dependencies: [sleep, diet, mental]
+
+  seed_patterns:
+    - "Workouts scheduled after 20:00 have lower completion than morning workouts."
+    - "Back-to-back workout days without rest reduce next-day completion."
+    - "Workouts within 1h of a heavy meal (diet domain) get skipped more often."
+
+  demo_goal_examples:
+    - "Run 3× a week"
+    - "Build strength — gym 4× a week"
+    - "10k steps daily"
+    - "Recover from injury — mobility only"

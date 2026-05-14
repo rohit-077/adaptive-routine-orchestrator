@@ -1,0 +1,322 @@
+# ARO Scoring — per-rule table
+# Source of truth: docs/architecture/scoring_system.md §6
+# Joined by rule_id to docs/architecture/domain_templates.md (semantics).
+# severity_function names must resolve in api/scoring/severity.py at boot.
+
+# ---------------------------------------------------------------------------
+# Hard rules — base 20–40, severity capped at HARD_SEVERITY_CAP (config.yaml)
+# ---------------------------------------------------------------------------
+hard:
+  - rule_id: fit_recovery_after_intense
+    domain: fitness
+    base_penalty: 22
+    severity_function: binary_back_to_back_high_intensity
+    difficulty_scaling: true
+
+  - rule_id: fit_injury_guard
+    domain: fitness
+    base_penalty: 25
+    severity_function: signal_check_low_energy_or_sore
+    difficulty_scaling: true
+
+  - rule_id: fit_min_weekly_sessions
+    domain: fitness
+    base_penalty: 20
+    severity_function: proportional_below_min_weekly_sessions
+    difficulty_scaling: true
+
+  - rule_id: diet_protein_target
+    domain: diet
+    base_penalty: 22
+    severity_function: proportional_below_min_protein
+    difficulty_scaling: true
+
+  - rule_id: diet_hydration_min
+    domain: diet
+    base_penalty: 20
+    severity_function: proportional_below_min_water
+    difficulty_scaling: true
+
+  - rule_id: diet_calorie_alignment
+    domain: diet
+    base_penalty: 25
+    severity_function: proportional_deviation_kcal
+    difficulty_scaling: true
+
+  - rule_id: learn_daily_minimum
+    domain: learning
+    base_penalty: 22
+    severity_function: proportional_below_min_focus_minutes
+    difficulty_scaling: true
+
+  - rule_id: learn_break_between
+    domain: learning
+    base_penalty: 20
+    severity_function: binary_back_to_back_no_break
+    difficulty_scaling: true
+
+  - rule_id: learn_goal_alignment
+    domain: learning
+    base_penalty: 24
+    severity_function: binary_block_without_goal_id
+    difficulty_scaling: false   # allowlisted in config.yaml
+
+  - rule_id: sleep_min_duration
+    domain: sleep
+    base_penalty: 30
+    severity_function: proportional_below_min_sleep_hours
+    difficulty_scaling: false   # absolute floor; allowlisted
+
+  - rule_id: sleep_consistency
+    domain: sleep
+    base_penalty: 22
+    severity_function: variance_breach_sleep_start
+    difficulty_scaling: true
+
+  - rule_id: sleep_protected
+    domain: sleep
+    base_penalty: 35
+    severity_function: binary_alternative_reduces_sleep_below_min
+    difficulty_scaling: false   # allowlisted; only USER_NOTE override can breach
+
+  - rule_id: career_deepwork_block
+    domain: career
+    base_penalty: 25
+    severity_function: binary_no_deepwork_block_60min
+    difficulty_scaling: true
+
+  - rule_id: career_honor_commitments
+    domain: career
+    base_penalty: 35
+    severity_function: binary_overlap_with_fixed_event
+    difficulty_scaling: false   # allowlisted
+
+  - rule_id: career_top_task_progress
+    domain: career
+    base_penalty: 20
+    severity_function: binary_no_block_tagged_top_task
+    difficulty_scaling: true
+
+  - rule_id: mental_daily_offload
+    domain: mental
+    base_penalty: 22
+    severity_function: proportional_below_min_offload_minutes
+    difficulty_scaling: true
+
+  - rule_id: mental_overload_guard
+    domain: mental
+    base_penalty: 25
+    severity_function: signal_check_low_mood_or_stress
+    difficulty_scaling: true
+
+# ---------------------------------------------------------------------------
+# Soft rules — base 5–15, severity capped at 1.0
+# ---------------------------------------------------------------------------
+soft:
+  - rule_id: fit_no_late_workout
+    domain: fitness
+    base_penalty: 8
+    severity_function: time_window_breach_late_workout
+    difficulty_scaling: true
+
+  - rule_id: fit_post_meal_gap
+    domain: fitness
+    base_penalty: 6
+    severity_function: proportional_below_min_post_meal_gap
+    difficulty_scaling: true
+
+  - rule_id: fit_session_duration_cap
+    domain: fitness
+    base_penalty: 7
+    severity_function: proportional_above_max_session_duration
+    difficulty_scaling: true
+
+  - rule_id: diet_limit_ultraprocessed
+    domain: diet
+    base_penalty: 10
+    severity_function: count_above_max_ultraprocessed
+    difficulty_scaling: true
+
+  - rule_id: diet_meal_spacing
+    domain: diet
+    base_penalty: 6
+    severity_function: proportional_outside_band_meal_spacing
+    difficulty_scaling: true
+
+  - rule_id: sleep_no_screens
+    domain: sleep
+    base_penalty: 8
+    severity_function: binary_screen_within_45min_of_sleep
+    difficulty_scaling: true
+
+  - rule_id: sleep_winddown_block
+    domain: sleep
+    base_penalty: 8
+    severity_function: binary_no_winddown_block
+    difficulty_scaling: true
+
+  - rule_id: sleep_no_late_caffeine
+    domain: sleep
+    base_penalty: 10
+    severity_function: binary_caffeine_after_14
+    difficulty_scaling: true
+
+  - rule_id: learn_deepwork_cap
+    domain: learning
+    base_penalty: 7
+    severity_function: proportional_above_max_deepwork
+    difficulty_scaling: true
+
+  - rule_id: learn_morning_priority
+    domain: learning
+    base_penalty: 6
+    severity_function: proportional_above_max_start_hour
+    difficulty_scaling: true
+
+  - rule_id: learn_distraction_control
+    domain: learning
+    base_penalty: 8
+    severity_function: binary_phone_present_during_deepwork
+    difficulty_scaling: true
+
+  - rule_id: career_meeting_limit
+    domain: career
+    base_penalty: 8
+    severity_function: count_above_max_meetings
+    difficulty_scaling: true
+
+  - rule_id: career_context_switch_limit
+    domain: career
+    base_penalty: 7
+    severity_function: count_above_max_distinct_kinds
+    difficulty_scaling: true
+
+  - rule_id: career_admin_batching
+    domain: career
+    base_penalty: 6
+    severity_function: count_above_max_admin_blocks
+    difficulty_scaling: true
+
+  - rule_id: mental_breaks_between_blocks
+    domain: mental
+    base_penalty: 6
+    severity_function: binary_back_to_back_intensive
+    difficulty_scaling: true
+
+  - rule_id: mental_social_contact
+    domain: mental
+    base_penalty: 8
+    severity_function: binary_no_social_contact_24h
+    difficulty_scaling: true
+
+# ---------------------------------------------------------------------------
+# Preferences — rewards (no severity); satisfaction in [0,1]
+# ---------------------------------------------------------------------------
+preferences:
+  - rule_id: fit_morning_pref
+    domain: fitness
+    weight: 5
+    satisfaction_function: binary_workout_morning
+    difficulty_scaling: true
+
+  - rule_id: fit_steps_baseline
+    domain: fitness
+    weight: 4
+    satisfaction_function: proportional_in_band_steps
+    difficulty_scaling: true
+
+  - rule_id: fit_progressive_overload
+    domain: fitness
+    weight: 4
+    satisfaction_function: binary_load_increased_wow
+    difficulty_scaling: true
+
+  - rule_id: diet_home_cooked_bias
+    domain: diet
+    weight: 4
+    satisfaction_function: proportional_home_cooked_ratio
+    difficulty_scaling: true
+
+  - rule_id: diet_fiber_target
+    domain: diet
+    weight: 3
+    satisfaction_function: proportional_in_band_fiber
+    difficulty_scaling: true
+
+  - rule_id: diet_consistent_meal_times
+    domain: diet
+    weight: 4
+    satisfaction_function: binary_meal_times_within_30min
+    difficulty_scaling: true
+
+  - rule_id: learn_active_recall
+    domain: learning
+    weight: 4
+    satisfaction_function: binary_recall_logged
+    difficulty_scaling: true
+
+  - rule_id: learn_spaced_repetition
+    domain: learning
+    weight: 4
+    satisfaction_function: binary_reviewed_within_48h
+    difficulty_scaling: true
+
+  - rule_id: learn_single_focus
+    domain: learning
+    weight: 3
+    satisfaction_function: binary_one_topic_per_block
+    difficulty_scaling: true
+
+  - rule_id: sleep_morning_light
+    domain: sleep
+    weight: 4
+    satisfaction_function: binary_sunlight_within_60min_of_wake
+    difficulty_scaling: true
+
+  - rule_id: sleep_cool_dark_room
+    domain: sleep
+    weight: 3
+    satisfaction_function: binary_env_optimized
+    difficulty_scaling: true
+
+  - rule_id: sleep_nap_limit
+    domain: sleep
+    weight: 3
+    satisfaction_function: binary_nap_under_30min_before_15
+    difficulty_scaling: true
+
+  - rule_id: career_skill_growth
+    domain: career
+    weight: 4
+    satisfaction_function: binary_weekly_skill_block
+    difficulty_scaling: true
+
+  - rule_id: career_networking
+    domain: career
+    weight: 4
+    satisfaction_function: binary_weekly_networking
+    difficulty_scaling: true
+
+  - rule_id: career_morning_focus
+    domain: career
+    weight: 4
+    satisfaction_function: binary_deepwork_before_first_meeting
+    difficulty_scaling: true
+
+  - rule_id: mental_mindfulness
+    domain: mental
+    weight: 4
+    satisfaction_function: binary_mindfulness_block_today
+    difficulty_scaling: true
+
+  - rule_id: mental_low_stimulation_time
+    domain: mental
+    weight: 3
+    satisfaction_function: binary_scroll_under_30
+    difficulty_scaling: true
+
+  - rule_id: mental_reflection
+    domain: mental
+    weight: 4
+    satisfaction_function: binary_reflection_logged_today
+    difficulty_scaling: true

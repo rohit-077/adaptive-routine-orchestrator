@@ -1,0 +1,82 @@
+domain:
+  id: mental
+  label: Mental & Recovery
+  icon: "🧠"
+
+  default_goal:
+    title: "Protect daily mental recovery"
+    horizon: week
+    success_metric: "≥ 5 of 7 days with offload + mindfulness or reflection logged"
+    priority_default: 1
+
+  default_constraints: []
+
+  rules:
+    hard:
+      - id: mental_daily_offload
+        text: "At least 20–30 minutes of unstructured mental downtime per day."
+        rationale: "Without unstructured downtime, cognitive load compounds and quality degrades across all domains."
+        enforcement:
+          kind: time_window
+          spec: { required_block: mental_offload, min_minutes: 20 }
+      - id: mental_overload_guard
+        text: "Reduce workload when stress signals are high."
+        rationale: "Pushing through high stress raises burnout and physical illness risk."
+        enforcement:
+          kind: custom
+          spec: { signal: "checkin.mood<=2 OR checkin.stress>=3", action: "planner_reduce_load_pct: 30" }
+    soft:
+      - id: mental_breaks_between_blocks
+        text: "Take a short break between intensive blocks."
+        rationale: "Micro-recovery between blocks restores attention."
+        enforcement:
+          kind: spacing
+          spec: { min_minutes_between: 5, block_kinds: [deep_work, meeting] }
+      - id: mental_social_contact
+        text: "Maintain at least some human interaction each day."
+        rationale: "Isolation correlates with mood decline."
+        enforcement:
+          kind: custom
+          spec: { signal: "no_social_block AND no_logged_social_event_for_24h" }
+    preferences:
+      - id: mental_mindfulness
+        text: "Daily meditation or journaling."
+        rationale: "Mindfulness practice improves attention and emotional regulation."
+        enforcement: { kind: custom, spec: null }
+      - id: mental_low_stimulation_time
+        text: "Reserve some time without constant dopamine input."
+        rationale: "Constant stimulation flattens reward sensitivity and shortens attention."
+        enforcement: { kind: custom, spec: null }
+      - id: mental_reflection
+        text: "End-of-day reflection."
+        rationale: "Consolidates learning and reduces rumination."
+        enforcement: { kind: custom, spec: null }
+
+  tips:
+    - { id: mental_tip_phoneless_walk, text: "Walk without your phone — most ideas surface in unstructured time.", trigger: null }
+    - { id: mental_tip_breath, text: "A 5-minute breath practice resets attention better than a 5-minute scroll.", trigger: null }
+    - { id: mental_tip_one_call, text: "One conversation beats an hour of doomscrolling.", trigger: null }
+    - { id: mental_tip_name_feeling, text: "Name the feeling — 'I'm anxious about X' — and the spike usually halves.", trigger: low_energy }
+    - { id: mental_tip_close_day, text: "The day ends when you write tomorrow's first task. Not when the screen closes.", trigger: null }
+
+  block_kinds: [mental_offload, mindfulness, social, reflection]
+
+  planner_hints:
+    preferred_times:
+      mental_offload: { bucket: evening, score: 0.7 }
+      mindfulness:    { bucket: morning, score: 0.7 }
+      reflection:     { bucket: night,   score: 0.8 }
+    typical_duration_min: [10, 45]
+    min_spacing_hours: 0
+    dependencies: [sleep, fitness, learning, career]
+
+  seed_patterns:
+    - "Days with zero mental-offload blocks have lower next-day completion across all domains."
+    - "Reflection within an hour of sleep correlates with faster sleep onset."
+    - "Stress check-ins ≥3 predict reduced workout completion the next day."
+
+  demo_goal_examples:
+    - "Daily 10-min meditation"
+    - "Phone-free hour every evening"
+    - "Weekly therapy / journaling"
+    - "Protect Sundays for recovery"

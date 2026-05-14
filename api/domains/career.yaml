@@ -1,0 +1,99 @@
+domain:
+  id: career
+  label: Career
+  icon: "💼"
+
+  default_goal:
+    title: "Ship meaningful work weekly"
+    horizon: week
+    success_metric: "≥ 1 significant deliverable completed per week"
+    priority_default: 2
+
+  default_constraints:
+    - kind: fixed_event
+      spec: { source: calendar }
+      hard: true
+
+  rules:
+    hard:
+      - id: career_deepwork_block
+        text: "At least one uninterrupted deep-work block per workday."
+        rationale: "Without a protected block, meaningful output collapses."
+        enforcement:
+          kind: time_window
+          spec: { required_block: deep_work, min_minutes: 60, no_overlap_with: [meeting] }
+      - id: career_honor_commitments
+        text: "No overlap with fixed calendar commitments."
+        rationale: "Calendar is the source of truth for fixed events."
+        enforcement:
+          kind: forbid_kind
+          spec: { no_overlap_with: [meeting, fixed_event] }
+      - id: career_top_task_progress
+        text: "Make progress on one high-impact task every workday."
+        rationale: "Daily progress on a high-impact task is the leading indicator of weekly output."
+        enforcement:
+          kind: custom
+          spec: { require: "plan.blocks contains >=1 deep_work block tagged top_task=true" }
+    soft:
+      - id: career_meeting_limit
+        text: "Prefer no more than 4 meetings per day."
+        rationale: "Above 4 meetings, deep-work output drops sharply."
+        enforcement:
+          kind: spacing
+          spec: { max_per_day: 4, kind: meeting }
+      - id: career_context_switch_limit
+        text: "Avoid excessive task switching across the day."
+        rationale: "Each switch costs ~15 minutes of effective focus."
+        enforcement:
+          kind: spacing
+          spec: { max_distinct_kinds_per_day: 4 }
+      - id: career_admin_batching
+        text: "Batch email and admin into a single block per day."
+        rationale: "Reduces context-switching cost."
+        enforcement:
+          kind: spacing
+          spec: { max_per_day: 1, kind: admin }
+    preferences:
+      - id: career_skill_growth
+        text: "Reserve weekly time for skill-building."
+        rationale: "Compound career growth requires continuous skill investment."
+        enforcement: { kind: custom, spec: null }
+      - id: career_networking
+        text: "At least one networking touchpoint per week."
+        rationale: "Compounds slowly; easy to drop and regret later."
+        enforcement: { kind: custom, spec: null }
+      - id: career_morning_focus
+        text: "Schedule deep work before meetings."
+        rationale: "Morning meetings cannibalise the highest-leverage focus window."
+        enforcement:
+          kind: time_window
+          spec: { prefer_before: "10:00", block_kinds: [deep_work] }
+
+  tips:
+    - { id: career_tip_top3, text: "Pick the top 3 tasks before lunch. Long todo lists hide what matters.", trigger: null }
+    - { id: career_tip_singletask, text: "Single-task the deep-work block. Context-switching costs ~15 min per switch.", trigger: null }
+    - { id: career_tip_friday, text: "Use Fridays for admin, networking, and weekly review — deep-work output is naturally lower.", trigger: weekend }
+    - { id: career_tip_meeting_agenda, text: "No agenda, no meeting. Decline politely.", trigger: null }
+    - { id: career_tip_close_loops, text: "End each day by writing tomorrow's first task. Removes morning friction.", trigger: null }
+
+  block_kinds: [deep_work, shallow, meeting, admin, networking]
+
+  planner_hints:
+    preferred_times:
+      deep_work: { bucket: morning,   score: 0.9 }
+      meetings:  { bucket: afternoon, score: 0.7 }
+      admin:     { bucket: afternoon, score: 0.5 }
+    typical_duration_min: [60, 180]
+    min_spacing_hours: 0
+    dependencies: [learning, sleep, mental]
+
+  seed_patterns:
+    - "Meetings before 10:00 reduce morning deep-work output."
+    - "Fridays have lower deep-work completion — protect for admin/networking."
+    - "Context-switching >4 times/day lowers completion on the longest task."
+
+  demo_goal_examples:
+    - "Ship 1 feature per sprint"
+    - "Get a new job in 3 months"
+    - "Build network — 2 calls/week"
+    - "Finish Q2 OKRs"
