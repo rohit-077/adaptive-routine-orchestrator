@@ -20,7 +20,7 @@ export function RulesSection({ userDomains }: { userDomains: Domain[] }) {
   const [reasonFor, setReasonFor] = useState<string | null>(null);
   const [reasonText, setReasonText] = useState("");
 
-  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => { void load(); }, []);
 
   async function load() {
     setLoading(true);

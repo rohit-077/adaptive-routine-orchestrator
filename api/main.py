@@ -108,7 +108,11 @@ def create_app() -> FastAPI:
     )
 
     app.state.limiter = limiter
-    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+    # slowapi's handler is typed for RateLimitExceeded specifically, narrower
+    # than add_exception_handler's generic Exception signature — sound at
+    # runtime (Starlette dispatches by the registered exception type), just
+    # not expressible without variance mypy doesn't infer here.
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
 
     # CORS origins come from settings.cors_origins (CORS_ORIGINS env var,
     # comma-separated) — defaults to localhost for dev, set to the real web

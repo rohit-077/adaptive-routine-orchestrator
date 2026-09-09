@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Card } from "../../../components/ui/Card";
@@ -30,7 +30,7 @@ export default function ChatThreadPage() {
   const [accepting, setAccepting] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     if (!id) return;
     try {
       const c = await getConversation(id);
@@ -38,9 +38,9 @@ export default function ChatThreadPage() {
     } catch (e) {
       setError(e instanceof AroApiError ? e.body.title : String(e));
     }
-  }
+  }, [id]);
 
-  useEffect(() => { load(); }, [id]);
+  useEffect(() => { load(); }, [load]);
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [conv?.turns?.length]);

@@ -1,0 +1,32 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.6
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^api/
+      - id: ruff-format
+        files: ^api/
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=2000]
+  - repo: local
+    hooks:
+      # Runs eslint against web/'s already-installed local toolchain rather
+      # than a second hook manager (husky+lint-staged) — one tool for both
+      # stacks. Lints the whole web/ tree rather than just staged files:
+      # pre-commit's staged-file paths are repo-root-relative and eslint
+      # needs to run with cwd=web/ for its config to resolve, and at this
+      # project's size a full `next lint` run is fast enough that the
+      # extra correctness isn't worth the path-translation complexity.
+      - id: eslint-web
+        name: eslint (web/)
+        entry: bash -c 'cd web && npm run lint'
+        language: system
+        files: ^web/.*\.(ts|tsx|js|jsx)$
+        pass_filenames: false
