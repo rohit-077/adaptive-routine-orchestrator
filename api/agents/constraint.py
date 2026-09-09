@@ -29,6 +29,7 @@ from ..scoring import (
 )
 from ..scoring import severity as _sev
 from ..schemas import ScoredViolation
+from ._retry import llm_retry
 
 log = logging.getLogger(__name__)
 
@@ -168,6 +169,7 @@ def _llm_client():
     )
 
 
+@llm_retry
 def _invoke_json(client, user_msg: str) -> Any:
     """Send system+user messages, parse JSON from response."""
     from langchain_core.messages import HumanMessage, SystemMessage

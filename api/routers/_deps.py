@@ -8,10 +8,13 @@
          opt-in so a misconfigured deploy can't leave it live).
   - `db_session`: per-request SQLAlchemy session — yielded so it auto-closes.
   - `problem_response`: RFC 7807 Problem Details builder.
+  - `is_jti_revoked` / `revoke_jti`: Redis-backed token revocation, checked
+    on every bearer-token decode and populated by POST /auth/logout.
 """
 
 from __future__ import annotations
 
+import logging
 from typing import Iterator
 from uuid import UUID
 
@@ -22,6 +25,29 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db.session import SessionLocal
+from ..services.redis_client import get_redis, key as redis_key
+
+log = logging.getLogger(__name__)
+
+
+def _revoked_key(jti: str) -> str:
+    return redis_key("revoked_jti", jti)
+
+
+def is_jti_revoked(jti: str) -> bool:
+    try:
+        return get_redis().exists(_revoked_key(jti)) == 1
+    except Exception:  # noqa: BLE001
+        # Fail OPEN on Redis errors: revocation is defense-in-depth on top
+        # of the JWT signature+expiry check below, not the primary auth
+        # guarantee. Failing closed here would turn a Redis blip into a
+        # full auth outage for every logged-in user.
+        log.warning("jti revocation check failed; failing open")
+        return False
+
+
+def revoke_jti(jti: str, ttl_seconds: int) -> None:
+    get_redis().setex(_revoked_key(jti), max(ttl_seconds, 1), "1")
 
 
 def _decode_bearer(token: str) -> UUID:
@@ -35,6 +61,11 @@ def _decode_bearer(token: str) -> UUID:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid token",
         ) from exc
+    jti = payload.get("jti")
+    if jti and is_jti_revoked(jti):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="token revoked",
+        )
     sub = payload.get("sub")
     if not sub:
         raise HTTPException(
@@ -116,4 +147,7 @@ def problem_response(
     )
 
 
-__all__ = ["current_user_id", "db_session", "problem_response"]
+__all__ = [
+    "current_user_id", "db_session", "problem_response",
+    "is_jti_revoked", "revoke_jti",
+]

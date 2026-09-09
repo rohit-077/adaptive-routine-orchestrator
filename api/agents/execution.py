@@ -17,6 +17,7 @@ from typing import Any
 
 from ..config import settings
 from ..schemas import ExecutionAction
+from ._retry import llm_retry
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +47,7 @@ def _llm_client():
     )
 
 
+@llm_retry
 def _invoke_json(client, user_msg: str) -> Any:
     from langchain_core.messages import HumanMessage, SystemMessage
     resp = client.invoke(

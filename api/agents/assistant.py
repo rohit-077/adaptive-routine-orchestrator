@@ -20,8 +20,14 @@ import logging
 from typing import Any, Literal
 
 from ..config import settings
+from ._retry import llm_retry
 
 log = logging.getLogger(__name__)
+
+
+@llm_retry
+def _invoke(client, messages: list[Any]) -> Any:
+    return client.invoke(messages)
 
 
 _SYS_PROMPT = (
@@ -139,7 +145,7 @@ def respond(
             messages.append(AIMessage(content=turn["content"]))
     messages.append(HumanMessage(content=user_message))
 
-    resp = client.invoke(messages)
+    resp = _invoke(client, messages)
     raw = (resp.content or "").strip()
     try:
         data = json.loads(raw)

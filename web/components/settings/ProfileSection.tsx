@@ -6,7 +6,7 @@ import { Button } from "../ui/Button";
 import { Chip } from "../ui/Toggle";
 import { ErrorBanner } from "../ui/Empty";
 import { useRouter } from "next/navigation";
-import { patchMe, setPause } from "../../lib/endpoints";
+import { logout, patchMe, setPause } from "../../lib/endpoints";
 import { AroApiError, clearSession } from "../../lib/api";
 import type { Difficulty, MeProfile, NotificationFrequency } from "../../lib/types";
 
@@ -192,7 +192,9 @@ export function ProfileSection({ me, onChanged }: { me: MeProfile; onChanged: ()
         <Button
           variant="outline"
           size="sm"
-          onClick={() => {
+          onClick={async () => {
+            // Best-effort server-side revocation — sign-out proceeds either way.
+            try { await logout(); } catch { /* token may already be expired/invalid */ }
             clearSession();
             router.replace("/login");
           }}

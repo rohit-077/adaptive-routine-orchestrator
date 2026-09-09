@@ -88,7 +88,7 @@ class Settings(BaseSettings):
     # with `openssl rand -hex 32`.
     jwt_secret: str
     jwt_alg: str = "HS256"
-    jwt_ttl_hours: int = 24 * 30  # 30 days
+    jwt_ttl_hours: int = 24 * 7  # 7 days — shortened from 30; see jti revocation in _deps.py
 
     @field_validator("jwt_secret")
     @classmethod

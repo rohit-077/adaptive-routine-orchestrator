@@ -28,11 +28,36 @@ from sqlalchemy.orm import Session
 from ..db import models
 from ..rate_limit import limiter
 from ..seed import load_templates
+from ..services.redis_client import get_redis, key as redis_key
 from ._deps import current_user_id, db_session
 
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/plans", tags=["plans"])
+
+# Per-user budget on LLM-backed negotiation cycles, shared between
+# /generate and /modify (both run the full 5-agent LangGraph loop — the
+# cost driver is "how many cycles did this user trigger", not which
+# endpoint). Separate from the IP-keyed slowapi limit on each route, which
+# guards against a single client hammering the endpoint regardless of user.
+_NEGOTIATION_LIMIT_PER_HOUR = 15
+_NEGOTIATION_WINDOW_SECONDS = 3600
+
+
+def _check_negotiation_throttle(user_id: UUID) -> None:
+    r = get_redis()
+    k = redis_key("throttle", "negotiation", str(user_id))
+    current = r.incr(k)
+    if current == 1:
+        r.expire(k, _NEGOTIATION_WINDOW_SECONDS)
+    if current > _NEGOTIATION_LIMIT_PER_HOUR:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "code": "NEGOTIATION_RATE_LIMITED",
+                "message": "Too many plan changes this hour — try again later.",
+            },
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -326,6 +351,8 @@ def generate_plan(
     user_id: UUID = Depends(current_user_id),
     s: Session = Depends(db_session),
 ) -> dict[str, Any]:
+    _check_negotiation_throttle(user_id)
+
     # Local imports — LangGraph + persistence helpers are heavy, only needed here.
     from ..graph.negotiation import run_negotiation
     from ..services.persistence import _load_planner_inputs, _persist_plan_result
@@ -426,6 +453,8 @@ def modify_plan(
     user_id: UUID = Depends(current_user_id),
     s: Session = Depends(db_session),
 ) -> dict[str, Any]:
+    _check_negotiation_throttle(user_id)
+
     from ..graph.negotiation import run_negotiation
     from ..services.persistence import _load_planner_inputs
 

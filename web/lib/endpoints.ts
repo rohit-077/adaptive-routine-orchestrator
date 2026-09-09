@@ -21,6 +21,10 @@ export const signup = (body: { email: string; password: string; name?: string })
 export const login = (body: { email: string; password: string }) =>
   apiFetch<AuthResponse>("/auth/login", { method: "POST", body, skipAuth: true });
 export const authMe = () => apiFetch<AuthResponse>("/auth/me");
+// Revokes the current token server-side (Redis-backed) so it can't
+// authenticate again even if it leaks after sign-out. Best-effort — the
+// caller still clears local storage regardless of whether this succeeds.
+export const logout = () => apiFetch<void>("/auth/logout", { method: "POST" });
 
 // ----- Onboarding -----
 export interface OnboardingPayload {

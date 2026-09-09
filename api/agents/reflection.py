@@ -24,6 +24,7 @@ from ..schemas import (
     PatternBatch,
     PatternUpdate,
 )
+from ._retry import llm_retry
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +55,7 @@ def _llm_client():
     )
 
 
+@llm_retry
 def _invoke_json(client, user_msg: str) -> Any:
     from langchain_core.messages import HumanMessage, SystemMessage
     from ..services import observability as obs

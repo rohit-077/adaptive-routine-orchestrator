@@ -1,23 +1,26 @@
-"""POST /api/v1/auth/{signup,login} — email + password auth.
+"""POST /api/v1/auth/{signup,login,logout} — email + password auth.
 
-Returns `{user_id, token, onboarding_done}` on both routes. The token is
+Returns `{user_id, token, onboarding_done}` on signup/login. The token is
 a signed JWT (HS256, ttl per `settings.jwt_ttl_hours`) carrying `sub =
-user_id`. Frontend stores it and sends `Authorization: Bearer <jwt>` on
-every subsequent request.
+user_id` and a unique `jti`. Frontend stores it and sends
+`Authorization: Bearer <jwt>` on every subsequent request. POST /logout
+revokes the token's `jti` (Redis, TTL'd to the token's own remaining
+lifetime) so it can't authenticate again even if it leaks post-sign-out —
+see `is_jti_revoked` in `_deps.py`.
 
 This is the MVP path. Not yet covered: email verification, password
-reset, refresh tokens, rate limiting on /login.
+reset, refresh tokens.
 """
 
 from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import bcrypt
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -25,7 +28,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import models
 from ..rate_limit import limiter
-from ._deps import current_user_id, db_session
+from ._deps import current_user_id, db_session, revoke_jti
 
 log = logging.getLogger(__name__)
 
@@ -74,6 +77,7 @@ def _issue_token(user_id: UUID) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
+        "jti": uuid4().hex,
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(hours=settings.jwt_ttl_hours)).timestamp()),
     }
@@ -179,6 +183,31 @@ def auth_me(
         email=user.email or "",
         name=user.name,
     )
+
+
+@router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Revoke the current token so it can't authenticate again.",
+)
+def logout(authorization: str | None = Header(default=None)) -> None:
+    if not authorization:
+        return None
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        return None
+    try:
+        payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_alg])
+    except jwt.PyJWTError:
+        return None  # already invalid/expired — nothing meaningful to revoke
+    jti = payload.get("jti")
+    exp = payload.get("exp")
+    if not jti or not exp:
+        return None
+    ttl = int(exp - datetime.now(timezone.utc).timestamp())
+    if ttl > 0:
+        revoke_jti(jti, ttl)
+    return None
 
 
 __all__ = ["router"]
