@@ -46,9 +46,9 @@ _SYS_PROMPT = (
     "4. If the user asks about insights, weekly trends, or data analysis, say "
     "those will land in the Dashboards tab and offer to help with plan changes.\n\n"
     "Output format — reply with a JSON object only, no prose around it:\n"
-    "  {\"action\": \"reply\", \"text\": \"...\"}\n"
-    "  {\"action\": \"modify_plan\", \"text\": \"<one-line summary of what you're "
-    "trying to do>\", \"user_note\": \"<concise instruction for the negotiator>\"}\n\n"
+    '  {"action": "reply", "text": "..."}\n'
+    '  {"action": "modify_plan", "text": "<one-line summary of what you\'re '
+    'trying to do>", "user_note": "<concise instruction for the negotiator>"}\n\n'
     "Keep `text` under 80 words. Keep `user_note` under 30 words and concrete: "
     "what to change, on which date, and why."
 )
@@ -58,8 +58,11 @@ def _client():
     """Lazy-load the chat LLM. Mini if configured, else fall back to planner config."""
     from langchain_openai import AzureChatOpenAI
 
-    if (settings.azure_openai_mini_api_key and settings.azure_openai_mini_endpoint
-            and settings.azure_openai_mini_deployment):
+    if (
+        settings.azure_openai_mini_api_key
+        and settings.azure_openai_mini_endpoint
+        and settings.azure_openai_mini_deployment
+    ):
         return AzureChatOpenAI(
             azure_endpoint=settings.azure_openai_mini_endpoint,
             azure_deployment=settings.azure_openai_mini_deployment,
@@ -69,8 +72,11 @@ def _client():
             max_tokens=512,
             model_kwargs={"response_format": {"type": "json_object"}},
         )
-    if not (settings.azure_openai_api_key and settings.azure_openai_endpoint
-            and settings.azure_openai_deployment):
+    if not (
+        settings.azure_openai_api_key
+        and settings.azure_openai_endpoint
+        and settings.azure_openai_deployment
+    ):
         return None
     return AzureChatOpenAI(
         azure_endpoint=settings.azure_openai_endpoint,
@@ -108,7 +114,7 @@ def respond(
     Returns:
       {"action": "reply"|"modify_plan", "text": str, "user_note": str|None}
     """
-    from langchain_core.messages import (AIMessage, HumanMessage, SystemMessage)
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
     client = _client()
     if client is None:
@@ -158,8 +164,10 @@ def respond(
     if action == "modify_plan":
         note = (data.get("user_note") or "").strip()
         if not note:
-            return {"action": "reply",
-                    "text": text or "I'd like to change the plan but need more detail."}
+            return {
+                "action": "reply",
+                "text": text or "I'd like to change the plan but need more detail.",
+            }
         return {"action": "modify_plan", "text": text, "user_note": note}
     return {"action": "reply", "text": text or "(no reply)"}
 

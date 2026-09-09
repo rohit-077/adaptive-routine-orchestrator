@@ -9,7 +9,7 @@ nightly cycle / explicit /plans/generate handles that.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -62,14 +62,13 @@ def log_task(
     ).scalar_one_or_none()
     if existing is not None:
         if idempotency_key and existing.status != payload.outcome:
-            raise HTTPException(
-                status_code=409,
-                detail="Task already has a different completion; reissue with a new Idempotency-Key.",
-            )
+            msg = "Task already has a different completion; reissue with a new Idempotency-Key."
+            raise HTTPException(status_code=409, detail=msg)
         return _serialise(existing)
 
     completion = models.Completion(
-        task_id=task_id, user_id=user_id,
+        task_id=task_id,
+        user_id=user_id,
         status=payload.outcome,
         reason=payload.reason,
         follow_up=payload.follow_up,
@@ -79,12 +78,11 @@ def log_task(
 
     # Mirror onto the task row for fast Today-screen reads.
     task.status = payload.outcome
-    task.completed_at = payload.logged_at or datetime.now(timezone.utc)
+    task.completed_at = payload.logged_at or datetime.now(UTC)
 
     s.commit()
     s.refresh(completion)
-    log.info("task_log: user=%s task=%s outcome=%s",
-             user_id, task_id, payload.outcome)
+    log.info("task_log: user=%s task=%s outcome=%s", user_id, task_id, payload.outcome)
     return _serialise(completion)
 
 

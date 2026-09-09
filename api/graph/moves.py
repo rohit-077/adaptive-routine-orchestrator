@@ -21,7 +21,7 @@ from __future__ import annotations
 import logging
 from copy import deepcopy
 from datetime import date as date_cls
-from datetime import datetime, time
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -110,6 +110,7 @@ def apply_moves(plan: Plan, moves: list[dict[str, Any]]) -> Plan:
                         raise ValueError("shrink: duration must be > 0")
                     new_end = b.start.replace() + (b.end - b.start) * 0  # naive
                     from datetime import timedelta
+
                     new_end = b.start + timedelta(minutes=mins)
                     blocks[idx] = b.model_copy(update={"end": new_end})
                 else:
@@ -126,16 +127,18 @@ def apply_moves(plan: Plan, moves: list[dict[str, Any]]) -> Plan:
                 end = _parse_dt(m.get("end"), plan.plan_date)
                 if start is None or end is None or end <= start:
                     raise ValueError("add: invalid start/end")
-                additions.append(Block(
-                    start=start,
-                    end=end,
-                    kind=m.get("kind", "shallow"),
-                    goal_id=_coerce_goal_id(m.get("goal_id")),
-                    title=m.get("title", "(unnamed)"),
-                    reason=m.get("reason", "added by Negotiator"),
-                    tags=list(m.get("tags", [])),
-                    intensity=m.get("intensity"),
-                ))
+                additions.append(
+                    Block(
+                        start=start,
+                        end=end,
+                        kind=m.get("kind", "shallow"),
+                        goal_id=_coerce_goal_id(m.get("goal_id")),
+                        title=m.get("title", "(unnamed)"),
+                        reason=m.get("reason", "added by Negotiator"),
+                        tags=list(m.get("tags", [])),
+                        intensity=m.get("intensity"),
+                    )
+                )
 
             else:
                 raise ValueError(f"unknown op '{op}'")

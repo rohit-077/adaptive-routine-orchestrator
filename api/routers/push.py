@@ -11,8 +11,7 @@ same browser upserts on the partial unique (user_id, endpoint) WHERE
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
-from typing import Any
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -44,8 +43,7 @@ class SubscribeOut(BaseModel):
     subscription_id: str
 
 
-@router.post("/subscribe", response_model=SubscribeOut,
-             status_code=status.HTTP_201_CREATED)
+@router.post("/subscribe", response_model=SubscribeOut, status_code=status.HTTP_201_CREATED)
 def subscribe(
     payload: SubscribeIn,
     user_id: UUID = Depends(current_user_id),
@@ -77,9 +75,12 @@ def subscribe(
     stmt = (
         pg_insert(models.PushSubscription)
         .values(
-            user_id=user_id, endpoint=payload.endpoint,
-            p256dh=payload.keys.p256dh, auth=payload.keys.auth,
-            user_agent=payload.user_agent, active=True,
+            user_id=user_id,
+            endpoint=payload.endpoint,
+            p256dh=payload.keys.p256dh,
+            auth=payload.keys.auth,
+            user_agent=payload.user_agent,
+            active=True,
         )
         .on_conflict_do_update(
             index_elements=["user_id", "endpoint"],
@@ -96,13 +97,11 @@ def subscribe(
     )
     sub_id = s.execute(stmt).scalar_one()
     s.commit()
-    log.info("push.subscribe: user=%s sub=%s ua=%r",
-             user_id, sub_id, payload.user_agent)
+    log.info("push.subscribe: user=%s sub=%s ua=%r", user_id, sub_id, payload.user_agent)
     return SubscribeOut(subscription_id=str(sub_id))
 
 
-@router.delete("/subscribe/{subscription_id}",
-               status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/subscribe/{subscription_id}", status_code=status.HTTP_204_NO_CONTENT)
 def unsubscribe(
     subscription_id: UUID,
     user_id: UUID = Depends(current_user_id),
@@ -112,7 +111,7 @@ def unsubscribe(
     if sub is None or sub.user_id != user_id or sub.revoked_at is not None:
         raise HTTPException(status_code=404, detail="Subscription not found")
     sub.active = False
-    sub.revoked_at = datetime.now(timezone.utc)
+    sub.revoked_at = datetime.now(UTC)
     s.commit()
     log.info("push.unsubscribe: user=%s sub=%s", user_id, subscription_id)
 

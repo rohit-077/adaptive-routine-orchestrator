@@ -50,9 +50,8 @@ def _llm_client():
 @llm_retry
 def _invoke_json(client, user_msg: str) -> Any:
     from langchain_core.messages import HumanMessage, SystemMessage
-    resp = client.invoke(
-        [SystemMessage(content=_SYS_PROMPT), HumanMessage(content=user_msg)]
-    )
+
+    resp = client.invoke([SystemMessage(content=_SYS_PROMPT), HumanMessage(content=user_msg)])
     return json.loads(resp.content)
 
 
@@ -88,7 +87,9 @@ def _ask(payload: dict[str, Any]) -> ExecutionAction:
     shape = _SHAPE_BY_TASK.get(task or "")
     schema_hint = (
         f"OUTPUT SHAPE (follow this exactly, including the literal kind value):\n"
-        f"{json.dumps(shape)}\n\n" if shape else ""
+        f"{json.dumps(shape)}\n\n"
+        if shape
+        else ""
     )
     msg = (
         "Pick the action per the rules in your system prompt. Use ONLY the "
@@ -109,6 +110,7 @@ def _ask(payload: dict[str, Any]) -> ExecutionAction:
 # Public task entry points
 # ---------------------------------------------------------------------------
 
+
 def pick_nudge(
     *,
     block: dict[str, Any],
@@ -128,12 +130,14 @@ def pick_nudge(
             payload={"text": "Heads up — your next block starts soon."},
             reason="week-1 neutral fallback",
         )
-    return _ask({
-        "task": "nudge_copy",
-        "block": block,
-        "patterns": patterns,
-        "template_bank": template_bank or [],
-    })
+    return _ask(
+        {
+            "task": "nudge_copy",
+            "block": block,
+            "patterns": patterns,
+            "template_bank": template_bank or [],
+        }
+    )
 
 
 def interpret_partial(
@@ -142,11 +146,13 @@ def interpret_partial(
     user_note: str | None = None,
 ) -> ExecutionAction:
     """Classify a partial-completion note into one of four reason buckets."""
-    return _ask({
-        "task": "partial_interpret",
-        "block": block,
-        "user_note": user_note,
-    })
+    return _ask(
+        {
+            "task": "partial_interpret",
+            "block": block,
+            "user_note": user_note,
+        }
+    )
 
 
 def route_modify(
@@ -156,12 +162,14 @@ def route_modify(
     breaks_hard_constraint: bool = False,
 ) -> ExecutionAction:
     """Decide local-edit vs Negotiator escalation for a Modify tap."""
-    return _ask({
-        "task": "modify_route",
-        "block": block,
-        "patterns": patterns or [],
-        "breaks_hard_constraint": breaks_hard_constraint,
-    })
+    return _ask(
+        {
+            "task": "modify_route",
+            "block": block,
+            "patterns": patterns or [],
+            "breaks_hard_constraint": breaks_hard_constraint,
+        }
+    )
 
 
 def pick_tip_of_the_day(
@@ -184,5 +192,8 @@ def pick_tip_of_the_day(
 
 
 __all__ = [
-    "pick_nudge", "interpret_partial", "route_modify", "pick_tip_of_the_day",
+    "pick_nudge",
+    "interpret_partial",
+    "route_modify",
+    "pick_tip_of_the_day",
 ]

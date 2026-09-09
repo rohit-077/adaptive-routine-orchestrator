@@ -26,18 +26,19 @@ Conventions:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Optional
+from typing import Any
 
 # ---------------------------------------------------------------------------
 # Registries
 # ---------------------------------------------------------------------------
 
-SeverityFn = Callable[[Any, Optional[Any], Any], float]
-SatisfactionFn = Callable[[Any, Optional[Any], Any], float]
+SeverityFn = Callable[[Any, Any | None, Any], float]
+SatisfactionFn = Callable[[Any, Any | None, Any], float]
 
-_severity: Dict[str, SeverityFn] = {}
-_satisfaction: Dict[str, SatisfactionFn] = {}
+_severity: dict[str, SeverityFn] = {}
+_satisfaction: dict[str, SatisfactionFn] = {}
 
 
 def severity(name: str) -> Callable[[SeverityFn], SeverityFn]:
@@ -46,6 +47,7 @@ def severity(name: str) -> Callable[[SeverityFn], SeverityFn]:
             raise RuntimeError(f"duplicate severity registration: {name}")
         _severity[name] = fn
         return fn
+
     return deco
 
 
@@ -55,6 +57,7 @@ def satisfaction(name: str) -> Callable[[SatisfactionFn], SatisfactionFn]:
             raise RuntimeError(f"duplicate satisfaction registration: {name}")
         _satisfaction[name] = fn
         return fn
+
     return deco
 
 
@@ -77,6 +80,7 @@ def satisfaction_names() -> set[str]:
 # ---------------------------------------------------------------------------
 # Common templates (scoring_system.md §4.1) — used by registered fns below
 # ---------------------------------------------------------------------------
+
 
 def proportional_below_min(actual: float, target: float) -> float:
     if target <= 0:
@@ -119,16 +123,19 @@ def soft(x: float) -> float:
 # Hard rule severity functions
 # ---------------------------------------------------------------------------
 
+
 @severity("binary_back_to_back_high_intensity")
 def _fit_recovery(plan, block, state) -> float:
     """Two high-intensity exercise blocks scheduled with <24h between them."""
     sessions = sorted(
-        (b for b in plan.blocks
-         if getattr(b, "kind", None) == "exercise"
-         and getattr(b, "intensity", None) == "high"),
+        (
+            b
+            for b in plan.blocks
+            if getattr(b, "kind", None) == "exercise" and getattr(b, "intensity", None) == "high"
+        ),
         key=lambda x: x.start,
     )
-    for a, b in zip(sessions, sessions[1:]):
+    for a, b in zip(sessions, sessions[1:]):  # noqa: B905 — pairwise; lengths always differ by 1
         gap_hours = (b.start - a.end).total_seconds() / 3600
         if gap_hours < 24:
             return 1.0
@@ -199,7 +206,7 @@ def _learn_break(plan, block, state) -> float:
         (b for b in plan.blocks if getattr(b, "kind", None) == "deep_work"),
         key=lambda x: x.start,
     )
-    for a, b in zip(deep, deep[1:]):
+    for a, b in zip(deep, deep[1:]):  # noqa: B905 — pairwise; lengths always differ by 1
         gap_min = (b.start - a.end).total_seconds() / 60
         if gap_min < 10:
             return 1.0
@@ -295,6 +302,7 @@ def _mental_overload(plan, block, state) -> float:
 # Soft rule severity functions (each returns soft(...) ≤ 1)
 # ---------------------------------------------------------------------------
 
+
 @severity("time_window_breach_late_workout")
 def _fit_late(plan, block, state) -> float:
     if block is None or getattr(block, "kind", None) != "exercise":
@@ -303,6 +311,7 @@ def _fit_late(plan, block, state) -> float:
     if sleep_start is None:
         return 0.0
     from datetime import timedelta
+
     forbid_start = sleep_start - timedelta(hours=2)
     overlap = max(
         0.0,
@@ -353,7 +362,7 @@ def _diet_spacing(plan, block, state) -> float:
         key=lambda x: x.start,
     )
     worst = 0.0
-    for a, b in zip(meals, meals[1:]):
+    for a, b in zip(meals, meals[1:]):  # noqa: B905 — pairwise; lengths always differ by 1
         gap_h = (b.start - a.end).total_seconds() / 3600
         worst = max(worst, proportional_outside_band(gap_h, 3.0, 5.0))
     return soft(worst)
@@ -428,7 +437,7 @@ def _mental_breaks(plan, block, state) -> float:
         (b for b in plan.blocks if getattr(b, "kind", None) in ("deep_work", "meeting")),
         key=lambda x: x.start,
     )
-    for a, b in zip(intensive, intensive[1:]):
+    for a, b in zip(intensive, intensive[1:]):  # noqa: B905 — pairwise; lengths always differ by 1
         gap_min = (b.start - a.end).total_seconds() / 60
         if gap_min < 10:
             return 1.0
@@ -448,6 +457,7 @@ def _mental_social(plan, block, state) -> float:
 # ---------------------------------------------------------------------------
 # Preference satisfaction functions — return [0, 1]
 # ---------------------------------------------------------------------------
+
 
 @satisfaction("binary_workout_morning")
 def _pref_fit_morning(plan, block, state) -> float:
@@ -516,9 +526,11 @@ def _pref_single(plan, block, state) -> float:
     """Plan-shape only: a deep_work/shallow block carrying more than one
     tag is treated as mixing topics."""
     for b in plan.blocks:
-        if getattr(b, "kind", None) in ("deep_work", "shallow"):
-            if len(getattr(b, "tags", None) or []) > 1:
-                return 0.0
+        if (
+            getattr(b, "kind", None) in ("deep_work", "shallow")
+            and len(getattr(b, "tags", None) or []) > 1
+        ):
+            return 0.0
     return 1.0
 
 
@@ -556,8 +568,11 @@ def _pref_network(plan, block, state) -> float:
 @satisfaction("binary_deepwork_before_first_meeting")
 def _pref_career_morning(plan, block, state) -> float:
     first_meet = next(
-        (b for b in sorted(plan.blocks, key=lambda x: x.start)
-         if getattr(b, "kind", None) == "meeting"),
+        (
+            b
+            for b in sorted(plan.blocks, key=lambda x: x.start)
+            if getattr(b, "kind", None) == "meeting"
+        ),
         None,
     )
     if first_meet is None:
@@ -587,6 +602,7 @@ def _pref_reflect(plan, block, state) -> float:
 # Dataclass for Constraint Agent / Negotiator handoff
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class SeveritySignal:
     """Lightweight container carrying state inputs into severity functions.
@@ -598,6 +614,7 @@ class SeveritySignal:
     wiring real nutrition/fitness-tracker/screen-time integrations is a new
     feature, not part of this fix.
     """
+
     yesterday_checkin: Any | None = None
     sleep_window_start: Any | None = None
     fixed_events: list[Any] | None = None

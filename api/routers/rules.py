@@ -11,11 +11,11 @@ with `RULE_NOT_TOGGLEABLE`.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -61,7 +61,9 @@ class RulePatchOut(BaseModel):
     updated_at: str
 
 
-def _build_rules_for_domain(domain_id: str, templates, overrides: dict[str, models.UserRuleOverride]) -> DomainRulesOut:
+def _build_rules_for_domain(
+    domain_id: str, templates, overrides: dict[str, models.UserRuleOverride]
+) -> DomainRulesOut:
     tmpl = templates[domain_id]
 
     def _wrap(rules, tier: str) -> list[RuleOut]:
@@ -69,17 +71,21 @@ def _build_rules_for_domain(domain_id: str, templates, overrides: dict[str, mode
         for r in rules:
             ov = overrides.get(r.id)
             disabled = bool(ov.disabled) if ov is not None else False
-            out.append(RuleOut(
-                id=r.id, text=r.text, rationale=r.rationale,
-                enforcement={
-                    "kind": r.enforcement.kind,
-                    "spec": r.enforcement.spec,
-                },
-                tier=tier,
-                disabled=disabled,
-                user_toggleable=(tier != "hard"),
-                disabled_reason=(ov.reason if ov is not None else None),
-            ))
+            out.append(
+                RuleOut(
+                    id=r.id,
+                    text=r.text,
+                    rationale=r.rationale,
+                    enforcement={
+                        "kind": r.enforcement.kind,
+                        "spec": r.enforcement.spec,
+                    },
+                    tier=tier,
+                    disabled=disabled,
+                    user_toggleable=(tier != "hard"),
+                    disabled_reason=(ov.reason if ov is not None else None),
+                )
+            )
         return out
 
     return DomainRulesOut(
@@ -100,11 +106,15 @@ def list_rules(
     if domain is not None and domain not in templates:
         raise HTTPException(status_code=404, detail=f"Unknown domain: {domain}")
 
-    overrides_rows = s.execute(
-        select(models.UserRuleOverride).where(
-            models.UserRuleOverride.user_id == user_id,
+    overrides_rows = (
+        s.execute(
+            select(models.UserRuleOverride).where(
+                models.UserRuleOverride.user_id == user_id,
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     overrides = {o.rule_id: o for o in overrides_rows}
 
     domains = [domain] if domain else sorted(templates.keys())
@@ -140,16 +150,23 @@ def update_rule(
     if tier == "hard":
         raise HTTPException(
             status_code=422,
-            detail={"code": "RULE_NOT_TOGGLEABLE", "rule_id": rule_id,
-                    "message": "Hard rules are not user-toggleable."},
+            detail={
+                "code": "RULE_NOT_TOGGLEABLE",
+                "rule_id": rule_id,
+                "message": "Hard rules are not user-toggleable.",
+            },
         )
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     stmt = (
         pg_insert(models.UserRuleOverride)
         .values(
-            user_id=user_id, domain=domain_id, rule_id=rule_id, tier=tier,
-            disabled=payload.disabled, reason=payload.reason,
+            user_id=user_id,
+            domain=domain_id,
+            rule_id=rule_id,
+            tier=tier,
+            disabled=payload.disabled,
+            reason=payload.reason,
             updated_at=now,
         )
         .on_conflict_do_update(
@@ -167,7 +184,8 @@ def update_rule(
     updated_at = s.execute(stmt).scalar_one()
     s.commit()
     return RulePatchOut(
-        rule_id=rule_id, disabled=payload.disabled,
+        rule_id=rule_id,
+        disabled=payload.disabled,
         updated_at=updated_at.isoformat(),
     )
 

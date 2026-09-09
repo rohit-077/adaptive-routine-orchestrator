@@ -25,10 +25,24 @@ Domain = Literal["fitness", "diet", "learning", "sleep", "career", "mental"]
 RuleTier = Literal["hard", "soft", "preferences"]
 Horizon = Literal["day", "week", "month", "quarter"]
 BlockKind = Literal[
-    "deep_work", "shallow", "exercise", "meal", "meal_prep",
-    "grocery", "sleep", "wind_down", "nap", "meeting", "admin",
-    "networking", "review", "rest", "mental_offload",
-    "mindfulness", "social", "reflection",
+    "deep_work",
+    "shallow",
+    "exercise",
+    "meal",
+    "meal_prep",
+    "grocery",
+    "sleep",
+    "wind_down",
+    "nap",
+    "meeting",
+    "admin",
+    "networking",
+    "review",
+    "rest",
+    "mental_offload",
+    "mindfulness",
+    "social",
+    "reflection",
 ]
 DifficultyLevel = Literal["easy", "medium", "hard"]
 Posture = Literal["compassion", "neutral", "pressure"]
@@ -38,6 +52,7 @@ Intensity = Literal["low", "medium", "high"]
 # ---------------------------------------------------------------------------
 # Core domain (§1.1–§1.4)
 # ---------------------------------------------------------------------------
+
 
 class Goal(BaseModel):
     id: UUID
@@ -133,9 +148,7 @@ class CheckIn(BaseModel):
 # Rules & Tips (§11–§12 of domain_templates.md)
 # ---------------------------------------------------------------------------
 
-RuleEnforcementKind = Literal[
-    "time_window", "spacing", "forbid_kind", "forbid_tag", "custom"
-]
+RuleEnforcementKind = Literal["time_window", "spacing", "forbid_kind", "forbid_tag", "custom"]
 
 
 class RuleEnforcement(BaseModel):
@@ -180,6 +193,7 @@ class TipOfTheDay(BaseModel):
 # ---------------------------------------------------------------------------
 # Scoring (scoring_system.md)
 # ---------------------------------------------------------------------------
+
 
 class Difficulty(BaseModel):
     fitness: DifficultyLevel = "medium"
@@ -254,6 +268,7 @@ class PauseRequest(BaseModel):
 # Pattern/PatternBatch — Reflection §3; ExecutionAction — Execution §5.
 # ---------------------------------------------------------------------------
 
+
 class Pattern(BaseModel):
     id: str | None = None
     text: str
@@ -275,8 +290,11 @@ class PatternBatch(BaseModel):
 
 
 ExecutionActionKind = Literal[
-    "nudge_copy", "partial_interpret", "modify_route",
-    "tip_of_the_day", "noop",
+    "nudge_copy",
+    "partial_interpret",
+    "modify_route",
+    "tip_of_the_day",
+    "noop",
 ]
 
 

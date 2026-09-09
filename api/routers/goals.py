@@ -9,8 +9,8 @@ Soft-delete via `deleted_at`. List excludes soft-deleted by default; pass
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
-from typing import Any, Literal
+from datetime import UTC, datetime
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -59,9 +59,14 @@ class GoalOut(BaseModel):
 
 def _serialise(g: models.Goal) -> GoalOut:
     return GoalOut(
-        id=str(g.id), user_id=str(g.user_id), domain=g.domain,
-        title=g.title, horizon=g.horizon, priority=g.priority,
-        success_metric=g.success_metric, active=bool(g.active),
+        id=str(g.id),
+        user_id=str(g.user_id),
+        domain=g.domain,
+        title=g.title,
+        horizon=g.horizon,
+        priority=g.priority,
+        success_metric=g.success_metric,
+        active=bool(g.active),
         created_at=g.created_at.isoformat() if g.created_at else None,
         deleted_at=g.deleted_at.isoformat() if g.deleted_at else None,
     )
@@ -90,9 +95,13 @@ def create_goal(
     if s.get(models.User, user_id) is None:
         raise HTTPException(status_code=404, detail="User not found")
     g = models.Goal(
-        user_id=user_id, domain=payload.domain, title=payload.title,
-        horizon=payload.horizon, priority=payload.priority,
-        success_metric=payload.success_metric, active=True,
+        user_id=user_id,
+        domain=payload.domain,
+        title=payload.title,
+        horizon=payload.horizon,
+        priority=payload.priority,
+        success_metric=payload.success_metric,
+        active=True,
     )
     s.add(g)
     s.commit()
@@ -127,7 +136,7 @@ def delete_goal(
     g = s.get(models.Goal, goal_id)
     if g is None or g.user_id != user_id or g.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Goal not found")
-    g.deleted_at = datetime.now(timezone.utc)
+    g.deleted_at = datetime.now(UTC)
     g.active = False
     s.commit()
 

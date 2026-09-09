@@ -58,23 +58,27 @@ def _llm_client():
 @llm_retry
 def _invoke_json(client, user_msg: str) -> Any:
     from langchain_core.messages import HumanMessage, SystemMessage
+
     from ..services import observability as obs
+
     with obs.generation(
         "reflection.invoke",
         model="gemini-2.5-flash",
         input={"system": _SYS_PROMPT[:200], "user_chars": len(user_msg)},
         metadata={"provider": "google", "agent": "reflection"},
     ) as gen:
-        resp = client.invoke(
-            [SystemMessage(content=_SYS_PROMPT), HumanMessage(content=user_msg)]
-        )
+        resp = client.invoke([SystemMessage(content=_SYS_PROMPT), HumanMessage(content=user_msg)])
         usage = getattr(resp, "usage_metadata", None) or {}
         if usage:
-            gen.update(metadata={"usage": {
-                "input": usage.get("input_tokens"),
-                "output": usage.get("output_tokens"),
-                "total": usage.get("total_tokens"),
-            }})
+            gen.update(
+                metadata={
+                    "usage": {
+                        "input": usage.get("input_tokens"),
+                        "output": usage.get("output_tokens"),
+                        "total": usage.get("total_tokens"),
+                    }
+                }
+            )
         gen.update(output={"chars": len(resp.content or "")})
         return json.loads(_strip_fence(resp.content))
 
@@ -83,7 +87,7 @@ def _strip_fence(text: str) -> str:
     t = text.strip()
     if "```" in t:
         first = t.find("```")
-        rest = t[first + 3:]
+        rest = t[first + 3 :]
         if "\n" in rest:
             rest = rest.split("\n", 1)[1]
         end = rest.find("```")
@@ -99,6 +103,7 @@ def _strip_fence(text: str) -> str:
 # ---------------------------------------------------------------------------
 # Mode B — Pattern synthesis
 # ---------------------------------------------------------------------------
+
 
 def synthesize_patterns(
     *,
@@ -127,10 +132,7 @@ def synthesize_patterns(
                 "domains": ["fitness"],
             }
         ],
-        "updates": [
-            {"id": "existing_pattern_id",
-             "confidence": 0.8, "evidence_ids": ["t4"]}
-        ],
+        "updates": [{"id": "existing_pattern_id", "confidence": 0.8, "evidence_ids": ["t4"]}],
         "retired": ["pattern_id_below_0_3"],
     }
     msg = (
@@ -169,6 +171,7 @@ def synthesize_patterns(
 # Mode C — State synthesis (per-domain adjustment for dynamic_state)
 # ---------------------------------------------------------------------------
 
+
 def synthesize_state(
     *,
     domains: list[str],
@@ -184,10 +187,13 @@ def synthesize_state(
     rules_base alone is a complete, valid multiplier set per agent_prompts.md
     §3 Mode C failure handling.
     """
+
     def _neutral_all() -> list[DomainStateAdjustment]:
         return [
             DomainStateAdjustment(
-                domain=d, adjustment=0.0, posture="neutral",
+                domain=d,
+                adjustment=0.0,
+                posture="neutral",
                 rationale="Insufficient signal in last 7 days.",
                 signals=[],
             )
@@ -228,13 +234,15 @@ def synthesize_state(
         # Clamp adjustment server-side per spec.
         adj = max(-0.5, min(0.5, float(r.get("adjustment", 0.0))))
         try:
-            out.append(DomainStateAdjustment(
-                domain=r["domain"],
-                adjustment=adj,
-                posture=r.get("posture", "neutral"),
-                rationale=r.get("rationale", ""),
-                signals=list(r.get("signals", [])),
-            ))
+            out.append(
+                DomainStateAdjustment(
+                    domain=r["domain"],
+                    adjustment=adj,
+                    posture=r.get("posture", "neutral"),
+                    rationale=r.get("rationale", ""),
+                    signals=list(r.get("signals", [])),
+                )
+            )
         except Exception as exc:
             log.warning("drop invalid adjustment row: %s | %s", r, exc)
 
@@ -242,11 +250,15 @@ def synthesize_state(
     seen = {a.domain for a in out}
     for d in domains:
         if d not in seen:
-            out.append(DomainStateAdjustment(
-                domain=d, adjustment=0.0, posture="neutral",  # type: ignore[arg-type]
-                rationale="Insufficient signal in last 7 days.",
-                signals=[],
-            ))
+            out.append(
+                DomainStateAdjustment(
+                    domain=d,
+                    adjustment=0.0,
+                    posture="neutral",  # type: ignore[arg-type]
+                    rationale="Insufficient signal in last 7 days.",
+                    signals=[],
+                )
+            )
     return out
 
 

@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..config import settings
+from ..schemas import ScoredViolation
 from ..scoring import (
     CATEGORY_MULTIPLIER,
     CONFIG,
@@ -28,7 +29,6 @@ from ..scoring import (
     rule_index,
 )
 from ..scoring import severity as _sev
-from ..schemas import ScoredViolation
 from ._retry import llm_retry
 
 log = logging.getLogger(__name__)
@@ -41,18 +41,19 @@ _PROMPT_PATH = "api/prompts/constraint.md"
 # Deterministic evaluation
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class _RuleHit:
     rule_id: str
-    tier: str            # hard | soft
+    tier: str  # hard | soft
     domain: str
-    severity: float      # raw signal in [0, ∞) for hard, [0,1] for soft
+    severity: float  # raw signal in [0, ∞) for hard, [0,1] for soft
     block_index: int | None
     base_penalty: float
     category_multiplier: float
     difficulty_multiplier: float
     dynamic_state_multiplier: float
-    penalty: float       # positive number (the magnitude)
+    penalty: float  # positive number (the magnitude)
 
 
 def _difficulty_mult(domain: str, rule_id: str, difficulty: dict[str, str]) -> float:
@@ -173,23 +174,27 @@ def _llm_client():
 def _invoke_json(client, user_msg: str) -> Any:
     """Send system+user messages, parse JSON from response."""
     from langchain_core.messages import HumanMessage, SystemMessage
+
     from ..services import observability as obs
+
     with obs.generation(
         "constraint.invoke",
         model="llama-3.1-8b-instant",
         input={"system": _SYS_PROMPT[:200], "user_chars": len(user_msg)},
         metadata={"provider": "groq", "agent": "constraint"},
     ) as gen:
-        resp = client.invoke(
-            [SystemMessage(content=_SYS_PROMPT), HumanMessage(content=user_msg)]
-        )
+        resp = client.invoke([SystemMessage(content=_SYS_PROMPT), HumanMessage(content=user_msg)])
         usage = getattr(resp, "usage_metadata", None) or {}
         if usage:
-            gen.update(metadata={"usage": {
-                "input": usage.get("input_tokens"),
-                "output": usage.get("output_tokens"),
-                "total": usage.get("total_tokens"),
-            }})
+            gen.update(
+                metadata={
+                    "usage": {
+                        "input": usage.get("input_tokens"),
+                        "output": usage.get("output_tokens"),
+                        "total": usage.get("total_tokens"),
+                    }
+                }
+            )
         gen.update(output={"chars": len(resp.content or "")})
         return json.loads(_strip_fence(resp.content))
 
@@ -197,14 +202,16 @@ def _invoke_json(client, user_msg: str) -> Any:
 def _block_brief(plan: Any) -> list[dict[str, Any]]:
     out = []
     for i, b in enumerate(getattr(plan, "blocks", []) or []):
-        out.append({
-            "i": i,
-            "kind": getattr(b, "kind", None),
-            "title": getattr(b, "title", None),
-            "start": str(getattr(b, "start", "")),
-            "end": str(getattr(b, "end", "")),
-            "intensity": getattr(b, "intensity", None),
-        })
+        out.append(
+            {
+                "i": i,
+                "kind": getattr(b, "kind", None),
+                "title": getattr(b, "title", None),
+                "start": str(getattr(b, "start", "")),
+                "end": str(getattr(b, "end", "")),
+                "intensity": getattr(b, "intensity", None),
+            }
+        )
     return out
 
 
@@ -218,8 +225,9 @@ def _score_custom_rules(
         return []
     client = _llm_client()
     if client is None:
-        log.info("custom rules present but Groq unavailable; skipping %d rules",
-                 len(custom_entries))
+        log.info(
+            "custom rules present but Groq unavailable; skipping %d rules", len(custom_entries)
+        )
         return []
 
     payload = {
@@ -236,7 +244,7 @@ def _score_custom_rules(
         ],
     }
     msg = (
-        'Score these custom rules against the plan. Return JSON object: '
+        "Score these custom rules against the plan. Return JSON object: "
         '{"results": [{"rule_id": str, "severity": float in [0,1], '
         '"block_index": int|null}, ...]}\n\n'
         f"PLAN+RULES:\n{json.dumps(payload)}"
@@ -267,7 +275,10 @@ def _score_custom_rules(
         sev = min(sev_raw, HARD_SEVERITY_CAP) if tier == "hard" else min(sev_raw, 1.0)
         hits.append(
             _RuleHit(
-                rule_id=rid, tier=tier, domain=domain, severity=sev,
+                rule_id=rid,
+                tier=tier,
+                domain=domain,
+                severity=sev,
                 block_index=r.get("block_index"),
                 base_penalty=base,
                 category_multiplier=cat,
@@ -332,7 +343,7 @@ def _strip_fence(text: str) -> str:
     # Fenced — take content between first ``` and next ```.
     if "```" in t:
         first = t.find("```")
-        rest = t[first + 3:]
+        rest = t[first + 3 :]
         # Skip optional language tag on the same line.
         if "\n" in rest:
             rest = rest.split("\n", 1)[1]
@@ -351,6 +362,7 @@ def _strip_fence(text: str) -> str:
 # ---------------------------------------------------------------------------
 # Public entry
 # ---------------------------------------------------------------------------
+
 
 def _templated_detail(h: _RuleHit) -> str:
     where = f" (block {h.block_index})" if h.block_index is not None else ""
@@ -385,14 +397,14 @@ def evaluate_plan(
     # is advisory — Planner already factored it; do NOT emit a violation.
     # Only score custom rules that supply a non-null spec.
     custom_entries = [
-        e for e in rule_index().values()
+        e
+        for e in rule_index().values()
         if (e.get("enforcement") or {}).get("kind") == "custom"
         and (e.get("enforcement") or {}).get("spec") is not None
         and e["tier"] in ("hard", "soft")
     ]
     custom_hits = (
-        _score_custom_rules(plan, custom_entries, difficulty, dynamic_state)
-        if enrich else []
+        _score_custom_rules(plan, custom_entries, difficulty, dynamic_state) if enrich else []
     )
 
     hits = det_hits + custom_hits

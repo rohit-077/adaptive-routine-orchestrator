@@ -38,6 +38,21 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture(scope="session", autouse=True)
+def _disable_rate_limiting() -> None:
+    """The Milestone 1 rate limits (e.g. 5/hour on /auth/signup) are
+    Redis-backed and keyed by client address — every TestClient request
+    looks like it comes from the same address, so a real test run that
+    signs up more than a handful of users (e.g. any test using two_users)
+    trips them. Rate-limiting behavior itself has its own isolated
+    mechanism test (see the Milestone 1 verification); these functional
+    tests aren't exercising it, so disable it for the session.
+    """
+    from api.rate_limit import limiter
+
+    limiter.enabled = False
+
+
+@pytest.fixture(scope="session", autouse=True)
 def _migrated_db() -> None:
     result = subprocess.run(
         [sys.executable, "-m", "alembic", "-c", "api/alembic.ini", "upgrade", "head"],
@@ -53,7 +68,7 @@ def _migrated_db() -> None:
 
 
 @pytest.fixture()
-def db_session() -> Iterator["Session"]:
+def db_session() -> Iterator[Session]:
     from sqlalchemy import event
     from sqlalchemy.orm import sessionmaker
 
@@ -82,7 +97,7 @@ def db_session() -> Iterator["Session"]:
 
 
 @pytest.fixture()
-def client(db_session: "Session") -> Iterator["TestClient"]:
+def client(db_session: Session) -> Iterator[TestClient]:
     """FastAPI TestClient with the real app; DB session overridden to the
     per-test rolled-back transaction above."""
     from fastapi.testclient import TestClient

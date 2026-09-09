@@ -18,10 +18,12 @@ returns a plan with `status="preview"`.
 from __future__ import annotations
 
 import logging
-from datetime import date as date_cls, datetime, time as time_cls, timedelta, timezone
-from zoneinfo import ZoneInfo
+from datetime import UTC, datetime, timedelta
+from datetime import date as date_cls
+from datetime import time as time_cls
 from typing import Any, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field, field_validator
@@ -121,6 +123,7 @@ class OnboardingOut(BaseModel):
 # Handler
 # ---------------------------------------------------------------------------
 
+
 def _parse_hhmm(s: str) -> time_cls:
     h, m = s.split(":", 1)
     return time_cls(int(h), int(m))
@@ -169,13 +172,17 @@ def submit_onboarding(
     s.flush()
 
     # 2. goals — soft-delete prior, insert fresh from goals_freetext
-    now = datetime.now(timezone.utc)
-    prior_goals = s.execute(
-        select(models.Goal).where(
-            models.Goal.user_id == user_id,
-            models.Goal.deleted_at.is_(None),
+    now = datetime.now(UTC)
+    prior_goals = (
+        s.execute(
+            select(models.Goal).where(
+                models.Goal.user_id == user_id,
+                models.Goal.deleted_at.is_(None),
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     for g in prior_goals:
         g.deleted_at = now
         g.active = False
@@ -199,12 +206,16 @@ def submit_onboarding(
     # 3. constraints — soft-delete prior, insert defaults from each domain
     #    template + budget/calendar from reality. The structural sleep block
     #    is anchored to wake_time → window_end is wake; window_start = wake-7h.
-    prior_cons = s.execute(
-        select(models.Constraint).where(
-            models.Constraint.user_id == user_id,
-            models.Constraint.deleted_at.is_(None),
+    prior_cons = (
+        s.execute(
+            select(models.Constraint).where(
+                models.Constraint.user_id == user_id,
+                models.Constraint.deleted_at.is_(None),
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     for c in prior_cons:
         c.deleted_at = now
 
@@ -217,8 +228,11 @@ def submit_onboarding(
             if d == "diet" and dc.kind == "budget" and payload.reality.budget_monthly is not None:
                 spec["monthly_limit"] = payload.reality.budget_monthly
             c = models.Constraint(
-                user_id=user_id, kind=dc.kind, spec=spec,
-                hard=bool(dc.hard), source="onboarding",
+                user_id=user_id,
+                kind=dc.kind,
+                spec=spec,
+                hard=bool(dc.hard),
+                source="onboarding",
             )
             s.add(c)
             new_cons.append(c)
@@ -227,11 +241,15 @@ def submit_onboarding(
     #       calorie-target derivations have a stable source. Not used as a
     #       schedule rule; the diet scoring layer reads it.
     if payload.reality.ideal_weight_kg is not None:
-        s.add(models.Constraint(
-            user_id=user_id, kind="ideal_weight",
-            spec={"kg": float(payload.reality.ideal_weight_kg)},
-            hard=False, source="onboarding",
-        ))
+        s.add(
+            models.Constraint(
+                user_id=user_id,
+                kind="ideal_weight",
+                spec={"kg": float(payload.reality.ideal_weight_kg)},
+                hard=False,
+                source="onboarding",
+            )
+        )
 
     # 3a. work_hours — persist as a hard constraint so Planner can read it.
     #     Default to Mon-Fri (ISO weekday indices 0..4). Hours are stored
@@ -239,10 +257,11 @@ def submit_onboarding(
     if payload.reality.work_hours is not None:
         wh = payload.reality.work_hours
         c = models.Constraint(
-            user_id=user_id, kind="work_hours",
-            spec={"start": wh.start, "end": wh.end,
-                  "days": [0, 1, 2, 3, 4]},
-            hard=True, source="onboarding",
+            user_id=user_id,
+            kind="work_hours",
+            spec={"start": wh.start, "end": wh.end, "days": [0, 1, 2, 3, 4]},
+            hard=True,
+            source="onboarding",
         )
         s.add(c)
         new_cons.append(c)
@@ -251,7 +270,7 @@ def submit_onboarding(
     #    events for plan_date (one day at a time), so a weekly commitment must
     #    be materialised on every matching weekday in the lookahead window.
     #    Expand each BYDAY=... rrule across the next 28 days.
-    _BYDAY = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
+    _BYDAY = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}  # noqa: N806
     # Commitments are entered as wall-clock times in the user's local zone.
     # Store them as UTC datetimes anchored to the user's tz, so the frontend's
     # local rendering reproduces the original HH:MM.
@@ -260,7 +279,7 @@ def submit_onboarding(
     except Exception:  # noqa: BLE001
         user_tz = ZoneInfo("Asia/Kolkata")
     today_local = datetime.now(user_tz).date()
-    LOOKAHEAD_DAYS = 28
+    LOOKAHEAD_DAYS = 28  # noqa: N806
     for fc in payload.reality.fixed_commitments:
         try:
             sh, sm = (int(x) for x in fc.start.split(":"))
@@ -286,28 +305,36 @@ def submit_onboarding(
             ends_local = datetime.combine(day, time_cls(eh, em), tzinfo=user_tz)
             if ends_local <= starts_local:
                 ends_local = starts_local + timedelta(hours=1)
-            s.add(models.CalendarEvent(
-                user_id=user_id, title=fc.label,
-                starts_at=starts_local.astimezone(timezone.utc),
-                ends_at=ends_local.astimezone(timezone.utc),
-                source="onboarding",
-            ))
+            s.add(
+                models.CalendarEvent(
+                    user_id=user_id,
+                    title=fc.label,
+                    starts_at=starts_local.astimezone(UTC),
+                    ends_at=ends_local.astimezone(UTC),
+                    source="onboarding",
+                )
+            )
 
     # 5. user_metrics — first row if bodyweight or calorie_target supplied
     if payload.reality.bodyweight_kg is not None or payload.reality.calorie_target is not None:
-        s.add(models.UserMetric(
-            user_id=user_id,
-            effective_date=date_cls.today(),
-            bodyweight_kg=payload.reality.bodyweight_kg,
-            calorie_target=payload.reality.calorie_target,
-            source="user",
-        ))
+        s.add(
+            models.UserMetric(
+                user_id=user_id,
+                effective_date=date_cls.today(),
+                bodyweight_kg=payload.reality.bodyweight_kg,
+                calorie_target=payload.reality.calorie_target,
+                source="user",
+            )
+        )
 
     s.flush()
     s.commit()
     log.info(
         "onboarding: user=%s domains=%d goals=%d constraints=%d",
-        user_id, len(payload.domains), len(new_goals), len(new_cons),
+        user_id,
+        len(payload.domains),
+        len(new_goals),
+        len(new_cons),
     )
 
     preview_plan_dict = _generate_preview_plan(s, user)
@@ -317,15 +344,22 @@ def submit_onboarding(
         domains=list(payload.domains),
         goals=[
             _GoalOut(
-                id=str(g.id), domain=g.domain, title=g.title,
-                horizon=g.horizon, priority=g.priority,
-            ) for g in new_goals
+                id=str(g.id),
+                domain=g.domain,
+                title=g.title,
+                horizon=g.horizon,
+                priority=g.priority,
+            )
+            for g in new_goals
         ],
         constraints=[
             _ConstraintOut(
-                id=str(c.id), kind=c.kind, spec=dict(c.spec or {}),
+                id=str(c.id),
+                kind=c.kind,
+                spec=dict(c.spec or {}),
                 hard=bool(c.hard),
-            ) for c in new_cons
+            )
+            for c in new_cons
         ],
         preview_plan=preview_plan_dict,
     )
@@ -356,12 +390,10 @@ def _generate_preview_plan(s: Session, user: models.User) -> dict[str, Any] | No
 
     snapshot = result.get("scoring_snapshot") or {}
     blocks_json = [
-        b.model_dump(mode="json") if hasattr(b, "model_dump") else b
-        for b in plan.blocks
+        b.model_dump(mode="json") if hasattr(b, "model_dump") else b for b in plan.blocks
     ]
     decisions_json = [
-        d.model_dump(mode="json") if hasattr(d, "model_dump") else d
-        for d in (plan.decisions or [])
+        d.model_dump(mode="json") if hasattr(d, "model_dump") else d for d in (plan.decisions or [])
     ]
 
     try:

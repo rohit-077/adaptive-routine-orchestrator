@@ -18,7 +18,8 @@ domain's pressure (alongside dynamic_state multipliers).
 from __future__ import annotations
 
 import logging
-from datetime import date as date_cls, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from datetime import date as date_cls
 from typing import Any
 from uuid import UUID
 
@@ -78,7 +79,8 @@ def _violations_by_domain(scoring: dict[str, Any] | None) -> set[str]:
 
 
 def _streak_for_domain(
-    domain: str, plans_by_date: dict[date_cls, dict[str, Any] | None],
+    domain: str,
+    plans_by_date: dict[date_cls, dict[str, Any] | None],
     walk_from: date_cls,
 ) -> tuple[int, date_cls | None]:
     """Walk back consecutively from `walk_from` while the day has a domain
@@ -105,7 +107,9 @@ def _streak_for_domain(
 
 
 def compute_rollup_for_user(
-    user_id: UUID, *, cutoff_date: date_cls | None = None,
+    user_id: UUID,
+    *,
+    cutoff_date: date_cls | None = None,
     lookback_days: int = 14,
 ) -> dict[str, dict[str, Any]]:
     """Compute the rollup payload for one user. Returns a dict keyed by
@@ -121,14 +125,20 @@ def compute_rollup_for_user(
 
     plans_by_date: dict[date_cls, dict[str, Any] | None] = {}
     with SessionLocal() as s:
-        rows = s.execute(
-            select(models.Plan).where(
-                models.Plan.user_id == user_id,
-                models.Plan.plan_date >= earliest,
-                models.Plan.plan_date <= cutoff,
-                models.Plan.status.in_(("accepted", "superseded")),
-            ).order_by(desc(models.Plan.plan_date), desc(models.Plan.created_at))
-        ).scalars().all()
+        rows = (
+            s.execute(
+                select(models.Plan)
+                .where(
+                    models.Plan.user_id == user_id,
+                    models.Plan.plan_date >= earliest,
+                    models.Plan.plan_date <= cutoff,
+                    models.Plan.status.in_(("accepted", "superseded")),
+                )
+                .order_by(desc(models.Plan.plan_date), desc(models.Plan.created_at))
+            )
+            .scalars()
+            .all()
+        )
         # Most-recent committed plan per date wins (in case of supersedes chain).
         for p in rows:
             if p.plan_date not in plans_by_date:
@@ -149,20 +159,24 @@ def compute_rollup_for_user(
 
 
 def persist_rollup_for_user(
-    user_id: UUID, *, cutoff_date: date_cls | None = None,
+    user_id: UUID,
+    *,
+    cutoff_date: date_cls | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Compute + UPSERT this user's rollup rows. Returns the payload that
     was persisted (same shape as `compute_rollup_for_user`)."""
     payload = compute_rollup_for_user(user_id, cutoff_date=cutoff_date)
     if not payload:
         return payload
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     with SessionLocal() as s:
         for domain, row in payload.items():
             stmt = (
                 pg_insert(models.WeeklyPenaltyRollup)
                 .values(
-                    user_id=user_id, iso_week=row["iso_week"], domain=domain,
+                    user_id=user_id,
+                    iso_week=row["iso_week"],
+                    domain=domain,
                     streak_violations=row["streak"],
                     extra_penalty=row["extra_penalty"],
                     last_violation_date=row["last_violation_date"],
@@ -182,7 +196,8 @@ def persist_rollup_for_user(
         s.commit()
     log.info(
         "rollup: user=%s domains=%d (%s)",
-        user_id, len(payload),
+        user_id,
+        len(payload),
         ", ".join(f"{d}={r['streak']}→{r['extra_penalty']}" for d, r in payload.items()),
     )
     return payload
@@ -203,5 +218,7 @@ def rollup_tick(*, user_iter, cutoff_date: date_cls | None = None) -> None:
 
 
 __all__ = [
-    "compute_rollup_for_user", "persist_rollup_for_user", "rollup_tick",
+    "compute_rollup_for_user",
+    "persist_rollup_for_user",
+    "rollup_tick",
 ]

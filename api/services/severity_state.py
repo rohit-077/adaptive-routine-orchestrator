@@ -15,7 +15,9 @@ actual bedtime) — see `api/routers/checkins.py`'s `CheckinIn.answers`.
 from __future__ import annotations
 
 import json
-from datetime import date as date_cls, datetime, time as time_cls, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from datetime import date as date_cls
+from datetime import time as time_cls
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -32,7 +34,7 @@ def _parse_hhmm(s: str) -> time_cls:
 
 
 def _local_datetime(d: date_cls, t: time_cls, tz: ZoneInfo) -> datetime:
-    return datetime.combine(d, t, tzinfo=tz).astimezone(timezone.utc)
+    return datetime.combine(d, t, tzinfo=tz).astimezone(UTC)
 
 
 def _parse_note_answers(note: str | None) -> dict[str, str]:
@@ -69,7 +71,9 @@ def _week_plan_blocks(s: Session, uid, start: date_cls, end: date_cls) -> list[l
                 models.Plan.plan_date >= start,
                 models.Plan.plan_date < end,
             )
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     )
 
 
@@ -136,12 +140,21 @@ def build_severity_signal(
         fixed_events=list(cal_rows) if cal_rows is not None else [],
         weekly_fitness_sessions=_count_blocks_by_kind(s, uid, week_start, plan_date, "exercise"),
         weekly_fitness_sessions_prior=_count_blocks_by_kind(
-            s, uid, prior_week_start, week_start, "exercise",
+            s,
+            uid,
+            prior_week_start,
+            week_start,
+            "exercise",
         ),
         weekly_skill_block_present=_has_block_tag(s, uid, week_start, plan_date, "skill"),
         weekly_networking_done=_count_blocks_by_kind(
-            s, uid, week_start, plan_date, "networking",
-        ) > 0,
+            s,
+            uid,
+            week_start,
+            plan_date,
+            "networking",
+        )
+        > 0,
         reflection_logged_today=yesterday_checkin is not None,
         caffeine_after_14=_flag(answers, "caffeine_after_14"),
         screen_within_45min_of_sleep=_flag(answers, "screen_before_sleep"),

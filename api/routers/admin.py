@@ -56,8 +56,14 @@ def synthesize(
     if not payload.dry_run:
         persistence.pattern_persist(user_id, batch)
 
-    log.info("admin.synthesize: user=%s new=%d upd=%d ret=%d dry=%s",
-             user_id, new_count, upd_count, ret_count, payload.dry_run)
+    log.info(
+        "admin.synthesize: user=%s new=%d upd=%d ret=%d dry=%s",
+        user_id,
+        new_count,
+        upd_count,
+        ret_count,
+        payload.dry_run,
+    )
     return {
         "new_patterns": new_count,
         "updated_patterns": upd_count,

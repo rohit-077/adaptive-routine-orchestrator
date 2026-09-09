@@ -53,23 +53,27 @@ def _llm_client():
 @llm_retry
 def _invoke_json(client, user_msg: str) -> Any:
     from langchain_core.messages import HumanMessage, SystemMessage
+
     from ..services import observability as obs
+
     with obs.generation(
         "negotiator.invoke",
         model="llama-3.3-70b-versatile",
         input={"system": _SYS_PROMPT[:200], "user_chars": len(user_msg)},
         metadata={"provider": "groq", "agent": "negotiator"},
     ) as gen:
-        resp = client.invoke(
-            [SystemMessage(content=_SYS_PROMPT), HumanMessage(content=user_msg)]
-        )
+        resp = client.invoke([SystemMessage(content=_SYS_PROMPT), HumanMessage(content=user_msg)])
         usage = getattr(resp, "usage_metadata", None) or {}
         if usage:
-            gen.update(metadata={"usage": {
-                "input": usage.get("input_tokens"),
-                "output": usage.get("output_tokens"),
-                "total": usage.get("total_tokens"),
-            }})
+            gen.update(
+                metadata={
+                    "usage": {
+                        "input": usage.get("input_tokens"),
+                        "output": usage.get("output_tokens"),
+                        "total": usage.get("total_tokens"),
+                    }
+                }
+            )
         gen.update(output={"chars": len(resp.content or "")})
         return json.loads(_strip_fence(resp.content))
 
@@ -78,7 +82,7 @@ def _strip_fence(text: str) -> str:
     t = text.strip()
     if "```" in t:
         first = t.find("```")
-        rest = t[first + 3:]
+        rest = t[first + 3 :]
         if "\n" in rest:
             rest = rest.split("\n", 1)[1]
         end = rest.find("```")
@@ -94,13 +98,15 @@ def _strip_fence(text: str) -> str:
 def _block_brief(plan: Any) -> list[dict[str, Any]]:
     out = []
     for i, b in enumerate(getattr(plan, "blocks", []) or []):
-        out.append({
-            "i": i,
-            "kind": getattr(b, "kind", None),
-            "title": getattr(b, "title", None),
-            "start": str(getattr(b, "start", "")),
-            "end": str(getattr(b, "end", "")),
-        })
+        out.append(
+            {
+                "i": i,
+                "kind": getattr(b, "kind", None),
+                "title": getattr(b, "title", None),
+                "start": str(getattr(b, "start", "")),
+                "end": str(getattr(b, "end", "")),
+            }
+        )
     return out
 
 
@@ -162,11 +168,15 @@ def negotiate(
         "alternatives": [
             {
                 "moves": [
-                    {"op": "move", "block_index": 0,
-                     "new_start": "07:00", "new_end": "08:00"},
-                    {"op": "add", "kind": "deep_work",
-                     "start": "09:00", "end": "10:30",
-                     "title": "Top task", "goal_id": None},
+                    {"op": "move", "block_index": 0, "new_start": "07:00", "new_end": "08:00"},
+                    {
+                        "op": "add",
+                        "kind": "deep_work",
+                        "start": "09:00",
+                        "end": "10:30",
+                        "title": "Top task",
+                        "goal_id": None,
+                    },
                     {"op": "drop", "block_index": 3},
                 ],
                 "projected_violations": ["sleep_winddown_block"],
@@ -197,8 +207,7 @@ def negotiate(
         return NegotiationTurn(
             iteration=turn_number,
             agent="negotiator",
-            output={"alternatives": [], "status": "escalate",
-                    "notes": f"LLM error: {exc}"},
+            output={"alternatives": [], "status": "escalate", "notes": f"LLM error: {exc}"},
         )
 
     alternatives = data.get("alternatives", []) if isinstance(data, dict) else []

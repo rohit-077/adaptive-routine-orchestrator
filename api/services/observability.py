@@ -23,8 +23,9 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, Iterator
+from typing import Any
 
 from ..config import settings
 
@@ -65,6 +66,7 @@ def _get_client():
 # Public API
 # ---------------------------------------------------------------------------
 
+
 class _SpanHandle:
     """Minimal handle exposed inside a span context.
 
@@ -81,9 +83,14 @@ class _SpanHandle:
         self.level: str | None = None
         self.status_message: str | None = None
 
-    def update(self, *, metadata: dict[str, Any] | None = None,
-               output: Any = None, level: str | None = None,
-               status_message: str | None = None) -> None:
+    def update(
+        self,
+        *,
+        metadata: dict[str, Any] | None = None,
+        output: Any = None,
+        level: str | None = None,
+        status_message: str | None = None,
+    ) -> None:
         if metadata:
             self.metadata.update(metadata)
         if output is not None:
@@ -95,10 +102,14 @@ class _SpanHandle:
 
 
 @contextmanager
-def span(name: str, *, input: Any = None,
-         metadata: dict[str, Any] | None = None,
-         trace_id: str | None = None,
-         user_id: str | None = None) -> Iterator[_SpanHandle]:
+def span(
+    name: str,
+    *,
+    input: Any = None,
+    metadata: dict[str, Any] | None = None,
+    trace_id: str | None = None,
+    user_id: str | None = None,
+) -> Iterator[_SpanHandle]:
     """Generic span. Use for langgraph nodes, services, scheduler ticks.
 
     `input` / `metadata` go on the start; further updates land on `.update()`
@@ -110,8 +121,10 @@ def span(name: str, *, input: Any = None,
     if client is not None:
         try:
             inner = client.start_observation(
-                name=name, as_type="span",
-                input=input, metadata=metadata or {},
+                name=name,
+                as_type="span",
+                input=input,
+                metadata=metadata or {},
             )
             if user_id is not None and hasattr(inner, "update_trace"):
                 inner.update_trace(user_id=user_id)
@@ -143,8 +156,9 @@ def span(name: str, *, input: Any = None,
 
 
 @contextmanager
-def generation(name: str, *, model: str, input: Any = None,
-               metadata: dict[str, Any] | None = None) -> Iterator[_SpanHandle]:
+def generation(
+    name: str, *, model: str, input: Any = None, metadata: dict[str, Any] | None = None
+) -> Iterator[_SpanHandle]:
     """LLM-call span. Records model, latency, and (when call site sets
     `.update(metadata={"usage": {...}})`) token usage.
     """
@@ -154,8 +168,10 @@ def generation(name: str, *, model: str, input: Any = None,
     if client is not None:
         try:
             inner = client.start_observation(
-                name=name, as_type="generation",
-                model=model, input=input,
+                name=name,
+                as_type="generation",
+                model=model,
+                input=input,
                 metadata=metadata or {},
             )
         except Exception as exc:  # noqa: BLE001

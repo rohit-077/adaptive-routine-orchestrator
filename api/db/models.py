@@ -34,13 +34,12 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
-    String,
     Text,
     Time,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSTZRANGE, UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
 
@@ -53,11 +52,14 @@ _NOW = func.now()
 # §1.1 users
 # ---------------------------------------------------------------------------
 
+
 class User(Base):
     __tablename__ = "users"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     email: Mapped[str | None] = mapped_column(Text, nullable=True, unique=True)
     password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -67,20 +69,29 @@ class User(Base):
     # TSTZRANGE — target in-bed → wake. Stored as a Range[datetime].
     sleep_window: Mapped[Any | None] = mapped_column(TSTZRANGE, nullable=True)
     domains: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}",
+        ARRAY(Text),
+        nullable=False,
+        server_default="{}",
     )
     difficulty: Mapped[dict[str, Any]] = mapped_column(
-        JSONB, nullable=False, server_default="{}",
+        JSONB,
+        nullable=False,
+        server_default="{}",
     )
     notification_frequency: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default="medium",
+        Text,
+        nullable=False,
+        server_default="medium",
     )
     paused_until: Mapped[date_cls | None] = mapped_column(Date, nullable=True)
     onboarding_done: Mapped[bool] = mapped_column(
-        nullable=False, server_default="false",
+        nullable=False,
+        server_default="false",
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
 
     __table_args__ = (
@@ -95,11 +106,14 @@ class User(Base):
 # §1.2 goals
 # ---------------------------------------------------------------------------
 
+
 class Goal(Base):
     __tablename__ = "goals"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -113,16 +127,20 @@ class Goal(Base):
     success_metric: Mapped[str | None] = mapped_column(Text, nullable=True)
     active: Mapped[bool] = mapped_column(nullable=False, server_default="true")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
     deleted_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True,
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     __table_args__ = (
         CheckConstraint("priority BETWEEN 1 AND 5", name="ck_goals_priority"),
         Index(
-            "idx_goals_user_active", "user_id",
+            "idx_goals_user_active",
+            "user_id",
             postgresql_where="active AND deleted_at IS NULL",
         ),
     )
@@ -132,11 +150,14 @@ class Goal(Base):
 # §1.3 constraints
 # ---------------------------------------------------------------------------
 
+
 class Constraint(Base):
     __tablename__ = "constraints"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -148,15 +169,19 @@ class Constraint(Base):
     hard: Mapped[bool] = mapped_column(nullable=False, server_default="false")
     source: Mapped[str] = mapped_column(Text, nullable=False, server_default="user")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
     deleted_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True,
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     __table_args__ = (
         Index(
-            "idx_constraints_user", "user_id",
+            "idx_constraints_user",
+            "user_id",
             postgresql_where="deleted_at IS NULL",
         ),
     )
@@ -166,11 +191,14 @@ class Constraint(Base):
 # §1.4 calendar_events
 # ---------------------------------------------------------------------------
 
+
 class CalendarEvent(Base):
     __tablename__ = "calendar_events"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -183,14 +211,19 @@ class CalendarEvent(Base):
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     source: Mapped[str] = mapped_column(Text, nullable=False, server_default="manual")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
 
     __table_args__ = (
         Index("idx_cal_user_range", "user_id", "starts_at", "ends_at"),
         Index(
-            "idx_cal_external", "user_id", "external_id",
-            unique=True, postgresql_where="external_id IS NOT NULL",
+            "idx_cal_external",
+            "user_id",
+            "external_id",
+            unique=True,
+            postgresql_where="external_id IS NOT NULL",
         ),
     )
 
@@ -199,11 +232,14 @@ class CalendarEvent(Base):
 # §1.5 plans  (+ §1.17 scoring column)
 # ---------------------------------------------------------------------------
 
+
 class Plan(Base):
     __tablename__ = "plans"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -225,17 +261,23 @@ class Plan(Base):
     # §1.17 — added in same CREATE TABLE per the doc's "next migration" note.
     scoring: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
     accepted_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True,
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     __table_args__ = (
         Index("idx_plans_user_date", "user_id", "plan_date"),
         Index(
-            "idx_plans_active", "user_id", "plan_date",
-            unique=True, postgresql_where="status = 'accepted'",
+            "idx_plans_active",
+            "user_id",
+            "plan_date",
+            unique=True,
+            postgresql_where="status = 'accepted'",
         ),
     )
 
@@ -244,11 +286,14 @@ class Plan(Base):
 # §1.6 negotiation_turns
 # ---------------------------------------------------------------------------
 
+
 class NegotiationTurn(Base):
     __tablename__ = "negotiation_turns"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     plan_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -264,23 +309,26 @@ class NegotiationTurn(Base):
     tokens_in: Mapped[int | None] = mapped_column(Integer, nullable=True)
     tokens_out: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
 
-    __table_args__ = (
-        Index("idx_neg_plan", "plan_id", "iteration", "created_at"),
-    )
+    __table_args__ = (Index("idx_neg_plan", "plan_id", "iteration", "created_at"),)
 
 
 # ---------------------------------------------------------------------------
 # §1.7 tasks
 # ---------------------------------------------------------------------------
 
+
 class Task(Base):
     __tablename__ = "tasks"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -304,7 +352,8 @@ class Task(Base):
     title: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="scheduled")
     completed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True,
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     __table_args__ = (
@@ -317,11 +366,14 @@ class Task(Base):
 # §1.8 completions
 # ---------------------------------------------------------------------------
 
+
 class Completion(Base):
     __tablename__ = "completions"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     task_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -338,23 +390,26 @@ class Completion(Base):
     follow_up: Mapped[str | None] = mapped_column(Text, nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
 
-    __table_args__ = (
-        Index("idx_completions_user_time", "user_id", "created_at"),
-    )
+    __table_args__ = (Index("idx_completions_user_time", "user_id", "created_at"),)
 
 
 # ---------------------------------------------------------------------------
 # §1.9 checkins
 # ---------------------------------------------------------------------------
 
+
 class CheckIn(Base):
     __tablename__ = "checkins"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -368,7 +423,9 @@ class CheckIn(Base):
     stress: Mapped[int | None] = mapped_column(Integer, nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
 
     __table_args__ = (
@@ -384,11 +441,14 @@ class CheckIn(Base):
 # §1.10 insights
 # ---------------------------------------------------------------------------
 
+
 class Insight(Base):
     __tablename__ = "insights"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -400,30 +460,35 @@ class Insight(Base):
     domain: Mapped[str | None] = mapped_column(Text, nullable=True)
     confidence: Mapped[float] = mapped_column(nullable=False)
     evidence_ids: Mapped[list[uuid.UUID]] = mapped_column(
-        ARRAY(UUID(as_uuid=True)), nullable=False,
+        ARRAY(UUID(as_uuid=True)),
+        nullable=False,
     )
     active: Mapped[bool] = mapped_column(nullable=False, server_default="true")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
     expires_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True,
+        DateTime(timezone=True),
+        nullable=True,
     )
 
-    __table_args__ = (
-        Index("idx_insights_user_active", "user_id", postgresql_where="active"),
-    )
+    __table_args__ = (Index("idx_insights_user_active", "user_id", postgresql_where="active"),)
 
 
 # ---------------------------------------------------------------------------
 # §1.11 domain_patterns  (seed + user-derived; user_id all-zeros = seed)
 # ---------------------------------------------------------------------------
 
+
 class DomainPattern(Base):
     __tablename__ = "domain_patterns"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     # NOT a FK — seed rows use the all-zeros UUID and have no users row.
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
@@ -431,23 +496,26 @@ class DomainPattern(Base):
     body: Mapped[str] = mapped_column(Text, nullable=False)
     weight: Mapped[float] = mapped_column(nullable=False, server_default="1.0")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
 
-    __table_args__ = (
-        Index("idx_patterns_user_domain", "user_id", "domain"),
-    )
+    __table_args__ = (Index("idx_patterns_user_domain", "user_id", "domain"),)
 
 
 # ---------------------------------------------------------------------------
 # §1.12 user_rule_overrides
 # ---------------------------------------------------------------------------
 
+
 class UserRuleOverride(Base):
     __tablename__ = "user_rule_overrides"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -460,10 +528,14 @@ class UserRuleOverride(Base):
     disabled: Mapped[bool] = mapped_column(nullable=False, server_default="true")
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
 
     __table_args__ = (
@@ -480,11 +552,14 @@ class UserRuleOverride(Base):
 # §1.13 tip_log
 # ---------------------------------------------------------------------------
 
+
 class TipLog(Base):
     __tablename__ = "tip_log"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -495,7 +570,9 @@ class TipLog(Base):
     domain: Mapped[str] = mapped_column(Text, nullable=False)
     shown_on: Mapped[date_cls] = mapped_column(Date, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
 
     __table_args__ = (
@@ -508,11 +585,14 @@ class TipLog(Base):
 # §1.14 notifications_log
 # ---------------------------------------------------------------------------
 
+
 class NotificationLog(Base):
     __tablename__ = "notifications_log"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -525,23 +605,26 @@ class NotificationLog(Base):
     drop_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     body_preview: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
 
-    __table_args__ = (
-        Index("idx_notif_user_kind_time", "user_id", "kind", "created_at"),
-    )
+    __table_args__ = (Index("idx_notif_user_kind_time", "user_id", "kind", "created_at"),)
 
 
 # ---------------------------------------------------------------------------
 # §1.15 daily_dynamic_state
 # ---------------------------------------------------------------------------
 
+
 class DailyDynamicState(Base):
     __tablename__ = "daily_dynamic_state"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -552,39 +635,51 @@ class DailyDynamicState(Base):
     multipliers: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     rules_base: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     llm_adjust: Mapped[dict[str, Any]] = mapped_column(
-        JSONB, nullable=False, server_default="{}",
+        JSONB,
+        nullable=False,
+        server_default="{}",
     )
     posture: Mapped[dict[str, Any]] = mapped_column(
-        JSONB, nullable=False, server_default="{}",
+        JSONB,
+        nullable=False,
+        server_default="{}",
     )
     rationale: Mapped[dict[str, Any]] = mapped_column(
-        JSONB, nullable=False, server_default="{}",
+        JSONB,
+        nullable=False,
+        server_default="{}",
     )
     signals: Mapped[dict[str, Any]] = mapped_column(
-        JSONB, nullable=False, server_default="{}",
+        JSONB,
+        nullable=False,
+        server_default="{}",
     )
     triggers: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     reflection_failed: Mapped[bool] = mapped_column(
-        nullable=False, server_default="false",
+        nullable=False,
+        server_default="false",
     )
     computed_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
 
-    __table_args__ = (
-        Index("idx_dyn_state_user_day", "user_id", "state_date", unique=True),
-    )
+    __table_args__ = (Index("idx_dyn_state_user_day", "user_id", "state_date", unique=True),)
 
 
 # ---------------------------------------------------------------------------
 # §1.16 weekly_penalty_rollup
 # ---------------------------------------------------------------------------
 
+
 class WeeklyPenaltyRollup(Base):
     __tablename__ = "weekly_penalty_rollup"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -594,20 +689,29 @@ class WeeklyPenaltyRollup(Base):
     iso_week: Mapped[str] = mapped_column(Text, nullable=False)
     domain: Mapped[str] = mapped_column(Text, nullable=False)
     streak_violations: Mapped[int] = mapped_column(
-        Integer, nullable=False, server_default="0",
+        Integer,
+        nullable=False,
+        server_default="0",
     )
     extra_penalty: Mapped[float] = mapped_column(
-        Numeric(8, 2), nullable=False, server_default="0",
+        Numeric(8, 2),
+        nullable=False,
+        server_default="0",
     )
     last_violation_date: Mapped[date_cls | None] = mapped_column(Date, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
 
     __table_args__ = (
         Index(
             "idx_weekly_pen_unique",
-            "user_id", "iso_week", "domain", unique=True,
+            "user_id",
+            "iso_week",
+            "domain",
+            unique=True,
         ),
         Index("idx_weekly_pen_user_recent", "user_id", "iso_week"),
     )
@@ -617,11 +721,14 @@ class WeeklyPenaltyRollup(Base):
 # §1.18 user_metrics  (time-series body / target)
 # ---------------------------------------------------------------------------
 
+
 class UserMetric(Base):
     __tablename__ = "user_metrics"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -633,23 +740,26 @@ class UserMetric(Base):
     calorie_target: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source: Mapped[str] = mapped_column(Text, nullable=False, server_default="user")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
 
-    __table_args__ = (
-        Index("idx_metrics_user_date", "user_id", "effective_date"),
-    )
+    __table_args__ = (Index("idx_metrics_user_date", "user_id", "effective_date"),)
 
 
 # ---------------------------------------------------------------------------
 # §1.19 push_subscriptions  (Web Push / VAPID)
 # ---------------------------------------------------------------------------
 
+
 class PushSubscription(Base):
     __tablename__ = "push_subscriptions"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -662,23 +772,31 @@ class PushSubscription(Base):
     user_agent: Mapped[str | None] = mapped_column(Text, nullable=True)
     active: Mapped[bool] = mapped_column(nullable=False, server_default="true")
     last_success_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True,
+        DateTime(timezone=True),
+        nullable=True,
     )
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
     revoked_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True,
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     __table_args__ = (
         Index(
-            "idx_push_user_endpoint", "user_id", "endpoint",
-            unique=True, postgresql_where="revoked_at IS NULL",
+            "idx_push_user_endpoint",
+            "user_id",
+            "endpoint",
+            unique=True,
+            postgresql_where="revoked_at IS NULL",
         ),
         Index(
-            "idx_push_user_active", "user_id",
+            "idx_push_user_active",
+            "user_id",
             postgresql_where="active AND revoked_at IS NULL",
         ),
     )
@@ -688,11 +806,14 @@ class PushSubscription(Base):
 # Conversations + turns — chat assistant thread storage
 # ---------------------------------------------------------------------------
 
+
 class Conversation(Base):
     __tablename__ = "conversations"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -707,25 +828,30 @@ class Conversation(Base):
     title: Mapped[str | None] = mapped_column(Text, nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
     deleted_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True,
+        DateTime(timezone=True),
+        nullable=True,
     )
 
-    __table_args__ = (
-        Index("idx_conversations_user_updated", "user_id", "updated_at"),
-    )
+    __table_args__ = (Index("idx_conversations_user_updated", "user_id", "updated_at"),)
 
 
 class ConversationTurn(Base):
     __tablename__ = "conversation_turns"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, server_default=_GEN_UUID,
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=_GEN_UUID,
     )
     conversation_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -737,12 +863,13 @@ class ConversationTurn(Base):
     tool_call: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     tool_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=_NOW,
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=_NOW,
     )
 
     __table_args__ = (
-        Index("idx_conversation_turns_conv_created",
-              "conversation_id", "created_at"),
+        Index("idx_conversation_turns_conv_created", "conversation_id", "created_at"),
         CheckConstraint(
             "role IN ('user','assistant','tool','system')",
             name="ck_conversation_turns_role",
@@ -751,9 +878,24 @@ class ConversationTurn(Base):
 
 
 __all__ = [
-    "User", "Goal", "Constraint", "CalendarEvent", "Plan", "NegotiationTurn",
-    "Task", "Completion", "CheckIn", "Insight", "DomainPattern",
-    "UserRuleOverride", "TipLog", "NotificationLog", "DailyDynamicState",
-    "WeeklyPenaltyRollup", "UserMetric", "PushSubscription",
-    "Conversation", "ConversationTurn",
+    "User",
+    "Goal",
+    "Constraint",
+    "CalendarEvent",
+    "Plan",
+    "NegotiationTurn",
+    "Task",
+    "Completion",
+    "CheckIn",
+    "Insight",
+    "DomainPattern",
+    "UserRuleOverride",
+    "TipLog",
+    "NotificationLog",
+    "DailyDynamicState",
+    "WeeklyPenaltyRollup",
+    "UserMetric",
+    "PushSubscription",
+    "Conversation",
+    "ConversationTurn",
 ]

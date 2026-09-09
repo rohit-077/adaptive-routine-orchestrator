@@ -9,7 +9,7 @@ guardrail against accidental over-constraining).
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -53,8 +53,12 @@ class ConstraintOut(BaseModel):
 
 def _serialise(c: models.Constraint) -> ConstraintOut:
     return ConstraintOut(
-        id=str(c.id), user_id=str(c.user_id), kind=c.kind,
-        spec=dict(c.spec or {}), hard=bool(c.hard), source=c.source,
+        id=str(c.id),
+        user_id=str(c.user_id),
+        kind=c.kind,
+        spec=dict(c.spec or {}),
+        hard=bool(c.hard),
+        source=c.source,
         created_at=c.created_at.isoformat() if c.created_at else None,
         deleted_at=c.deleted_at.isoformat() if c.deleted_at else None,
     )
@@ -87,8 +91,11 @@ def create_constraint(
             detail="Hard constraints require `confirmed_hard: true`.",
         )
     c = models.Constraint(
-        user_id=user_id, kind=payload.kind, spec=payload.spec,
-        hard=bool(payload.hard), source="user",
+        user_id=user_id,
+        kind=payload.kind,
+        spec=payload.spec,
+        hard=bool(payload.hard),
+        source="user",
     )
     s.add(c)
     s.commit()
@@ -129,7 +136,7 @@ def delete_constraint(
     c = s.get(models.Constraint, constraint_id)
     if c is None or c.user_id != user_id or c.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Constraint not found")
-    c.deleted_at = datetime.now(timezone.utc)
+    c.deleted_at = datetime.now(UTC)
     s.commit()
 
 

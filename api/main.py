@@ -14,13 +14,12 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
-
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -29,20 +28,50 @@ from .config import settings
 from .rate_limit import limiter
 from .routers import (
     admin as admin_router,
+)
+from .routers import (
     auth as auth_router,
+)
+from .routers import (
     calendar as calendar_router,
+)
+from .routers import (
     chat as chat_router,
+)
+from .routers import (
     checkins as checkins_router,
+)
+from .routers import (
     constraints as constraints_router,
+)
+from .routers import (
     goals as goals_router,
+)
+from .routers import (
     insights as insights_router,
+)
+from .routers import (
     me as me_router,
+)
+from .routers import (
     metrics as metrics_router,
+)
+from .routers import (
     onboarding as onboarding_router,
+)
+from .routers import (
     plans as plans_router,
+)
+from .routers import (
     push as push_router,
+)
+from .routers import (
     rules as rules_router,
+)
+from .routers import (
     tasks as tasks_router,
+)
+from .routers import (
     weekly as weekly_router,
 )
 from .routers._deps import problem_response
@@ -101,7 +130,8 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="ARO", version="0.1.0",
+        title="ARO",
+        version="0.1.0",
         docs_url="/api/v1/docs",
         openapi_url="/api/v1/openapi.json",
         lifespan=lifespan,
@@ -133,8 +163,10 @@ def create_app() -> FastAPI:
     def ready() -> dict[str, Any]:
         # api_contract.md §9 — checks Postgres + Pinecone. Redis is post-MVP.
         from sqlalchemy import text
+
         from .db.session import SessionLocal
         from .services import memory as mem
+
         deps: dict[str, str] = {}
         ok = True
         try:
@@ -169,7 +201,8 @@ def create_app() -> FastAPI:
     @app.exception_handler(RequestValidationError)
     async def _val_exc(request: Request, exc: RequestValidationError):
         return problem_response(
-            status_code=422, title="ValidationError",
+            status_code=422,
+            title="ValidationError",
             detail="Request body failed validation.",
             instance=str(request.url.path),
             extras={"errors": jsonable_encoder(exc.errors())},

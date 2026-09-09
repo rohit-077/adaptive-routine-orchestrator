@@ -21,9 +21,14 @@ from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponen
 # provider SDK (openai / groq / google-genai) installed to work, and covers
 # all three ecosystems' consistent naming for these cases.
 _NON_RETRYABLE_NAMES = {
-    "AuthenticationError", "PermissionDeniedError", "BadRequestError",
-    "NotFoundError", "UnprocessableEntityError",
-    "InvalidArgument", "PermissionDenied", "Unauthenticated",
+    "AuthenticationError",
+    "PermissionDeniedError",
+    "BadRequestError",
+    "NotFoundError",
+    "UnprocessableEntityError",
+    "InvalidArgument",
+    "PermissionDenied",
+    "Unauthenticated",
 }
 
 
@@ -34,9 +39,7 @@ def _is_transient(exc: BaseException) -> bool:
         return False
     # Our own "backend not configured" / programming-error signals — retrying
     # a missing API key or bad call site will never succeed.
-    if isinstance(exc, (RuntimeError, ValueError, KeyError, TypeError)):
-        return False
-    return True
+    return not isinstance(exc, (RuntimeError, ValueError, KeyError, TypeError))
 
 
 llm_retry = retry(

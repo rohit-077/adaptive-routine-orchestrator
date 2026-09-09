@@ -40,14 +40,15 @@ from ..schemas import (
 
 log = logging.getLogger(__name__)
 
-_RETIRE_THRESHOLD = 0.3   # §3 Mode B rule: confidence below this → retire
-_GUARD_SORENESS = 3       # §3 Mode C rule 5
-_GUARD_STRESS = 3         # §3 Mode C rule 5
+_RETIRE_THRESHOLD = 0.3  # §3 Mode B rule: confidence below this → retire
+_GUARD_SORENESS = 3  # §3 Mode C rule 5
+_GUARD_STRESS = 3  # §3 Mode C rule 5
 
 
 # ---------------------------------------------------------------------------
 # Mode B — pattern synthesis
 # ---------------------------------------------------------------------------
+
 
 def run_pattern_synthesis(
     *,
@@ -81,7 +82,10 @@ def run_pattern_synthesis(
 
     log.info(
         "Mode B for user=%s: new=%d updates=%d retired=%d",
-        user_id, len(batch.new_patterns), len(keep_updates), len(retired),
+        user_id,
+        len(batch.new_patterns),
+        len(keep_updates),
+        len(retired),
     )
     return PatternBatch(
         new_patterns=batch.new_patterns,
@@ -93,6 +97,7 @@ def run_pattern_synthesis(
 # ---------------------------------------------------------------------------
 # Mode C — daily dynamic-state synthesis
 # ---------------------------------------------------------------------------
+
 
 def _last_checkin_by_domain(
     checkins: list[dict[str, Any]],
@@ -111,7 +116,8 @@ def _last_checkin_by_domain(
 
 
 def _apply_rule5_guard(
-    adj: DomainStateAdjustment, latest_checkin: dict[str, Any] | None,
+    adj: DomainStateAdjustment,
+    latest_checkin: dict[str, Any] | None,
 ) -> DomainStateAdjustment:
     """§3 Mode C rule 5: clamp positive adjustments when the user is in a
     high-soreness or high-stress state. Pressure on a depleted user violates
@@ -129,15 +135,19 @@ def _apply_rule5_guard(
         return adj
     log.info(
         "Mode C rule-5 guard fired on domain=%s: clamping +%.2f → 0.0 (%s)",
-        adj.domain, adj.adjustment, ",".join(triggers),
+        adj.domain,
+        adj.adjustment,
+        ",".join(triggers),
     )
     rationale = f"Rule 5 guard: positive adjustment blocked due to {', '.join(triggers)}."
-    return adj.model_copy(update={
-        "adjustment": 0.0,
-        "posture": "neutral",
-        "rationale": rationale,
-        "signals": list(adj.signals) + triggers,
-    })
+    return adj.model_copy(
+        update={
+            "adjustment": 0.0,
+            "posture": "neutral",
+            "rationale": rationale,
+            "signals": list(adj.signals) + triggers,
+        }
+    )
 
 
 def run_state_synthesis(
@@ -167,6 +177,7 @@ def run_state_synthesis(
     On any failure, returns zero-adjust for every requested domain with
     `reflection_failed=true` per §3 failure handling.
     """
+
     def _failed_payload() -> dict[str, Any]:
         return {
             "state_date": state_date,
@@ -227,7 +238,9 @@ def run_state_synthesis(
 
     log.info(
         "Mode C for user=%s domains=%d failed=%s",
-        user_id, len(domains), out["reflection_failed"],
+        user_id,
+        len(domains),
+        out["reflection_failed"],
     )
     return out
 

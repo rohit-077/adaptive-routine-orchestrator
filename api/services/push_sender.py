@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -34,6 +34,7 @@ log = logging.getLogger(__name__)
 
 try:
     from pywebpush import WebPushException, webpush  # type: ignore
+
     _HAS_PYWEBPUSH = True
 except ImportError:
     _HAS_PYWEBPUSH = False
@@ -50,18 +51,29 @@ def _vapid_claims() -> dict[str, str]:
 
 
 def _record_log(
-    s: Session, user_id: UUID, kind: str, sent: bool,
-    drop_reason: str | None, body_preview: str | None,
+    s: Session,
+    user_id: UUID,
+    kind: str,
+    sent: bool,
+    drop_reason: str | None,
+    body_preview: str | None,
 ) -> None:
-    s.add(models.NotificationLog(
-        user_id=user_id, kind=kind, sent=sent,
-        drop_reason=drop_reason,
-        body_preview=(body_preview or "")[:200] or None,
-    ))
+    s.add(
+        models.NotificationLog(
+            user_id=user_id,
+            kind=kind,
+            sent=sent,
+            drop_reason=drop_reason,
+            body_preview=(body_preview or "")[:200] or None,
+        )
+    )
 
 
 def send_to_user(
-    user_id: UUID, *, kind: str, payload: dict[str, Any],
+    user_id: UUID,
+    *,
+    kind: str,
+    payload: dict[str, Any],
 ) -> dict[str, int]:
     """Deliver `payload` to every active subscription for `user_id`.
 
@@ -72,18 +84,27 @@ def send_to_user(
     sent = failed = revoked = 0
 
     with SessionLocal() as s:
-        subs = s.execute(
-            select(models.PushSubscription).where(
-                models.PushSubscription.user_id == user_id,
-                models.PushSubscription.active.is_(True),
-                models.PushSubscription.revoked_at.is_(None),
+        subs = (
+            s.execute(
+                select(models.PushSubscription).where(
+                    models.PushSubscription.user_id == user_id,
+                    models.PushSubscription.active.is_(True),
+                    models.PushSubscription.revoked_at.is_(None),
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         if not subs:
-            _record_log(s, user_id, kind, sent=False,
-                        drop_reason="no_active_subscriptions",
-                        body_preview=body)
+            _record_log(
+                s,
+                user_id,
+                kind,
+                sent=False,
+                drop_reason="no_active_subscriptions",
+                body_preview=body,
+            )
             s.commit()
             return {"sent": 0, "failed": 0, "revoked": 0}
 
@@ -99,51 +120,64 @@ def send_to_user(
                         vapid_private_key=settings.vapid_private_key,
                         vapid_claims=_vapid_claims(),
                     )
-                    sub.last_success_at = datetime.now(timezone.utc)
+                    sub.last_success_at = datetime.now(UTC)
                     sub.last_error = None
                     sent += 1
-                    _record_log(s, user_id, kind, sent=True,
-                                drop_reason=None, body_preview=body)
+                    _record_log(s, user_id, kind, sent=True, drop_reason=None, body_preview=body)
                 else:
                     # Dev mode: no real delivery, but stamp success so we can
                     # see the scheduler is reaching this row.
-                    reason = ("vapid_not_configured" if _HAS_PYWEBPUSH
-                              else "pywebpush_not_installed")
-                    sub.last_success_at = datetime.now(timezone.utc)
+                    reason = "vapid_not_configured" if _HAS_PYWEBPUSH else "pywebpush_not_installed"
+                    sub.last_success_at = datetime.now(UTC)
                     sub.last_error = f"dry_run:{reason}"
                     sent += 1
-                    log.info("push.send DRY user=%s sub=%s kind=%s reason=%s",
-                             user_id, sub.id, kind, reason)
-                    _record_log(s, user_id, kind, sent=False,
-                                drop_reason=reason, body_preview=body)
+                    log.info(
+                        "push.send DRY user=%s sub=%s kind=%s reason=%s",
+                        user_id,
+                        sub.id,
+                        kind,
+                        reason,
+                    )
+                    _record_log(s, user_id, kind, sent=False, drop_reason=reason, body_preview=body)
             except WebPushException as exc:  # type: ignore[misc]
                 status_code = getattr(getattr(exc, "response", None), "status_code", None)
                 if status_code in (404, 410):
                     sub.active = False
-                    sub.revoked_at = datetime.now(timezone.utc)
+                    sub.revoked_at = datetime.now(UTC)
                     sub.last_error = f"{status_code}:{exc!s}"[:500]
                     revoked += 1
-                    _record_log(s, user_id, kind, sent=False,
-                                drop_reason=f"endpoint_gone_{status_code}",
-                                body_preview=body)
-                    log.info("push.send REVOKE user=%s sub=%s status=%s",
-                             user_id, sub.id, status_code)
+                    _record_log(
+                        s,
+                        user_id,
+                        kind,
+                        sent=False,
+                        drop_reason=f"endpoint_gone_{status_code}",
+                        body_preview=body,
+                    )
+                    log.info(
+                        "push.send REVOKE user=%s sub=%s status=%s", user_id, sub.id, status_code
+                    )
                 else:
                     sub.last_error = f"{status_code or 'err'}:{exc!s}"[:500]
                     failed += 1
-                    _record_log(s, user_id, kind, sent=False,
-                                drop_reason=f"webpush_error_{status_code or 'unknown'}",
-                                body_preview=body)
-                    log.warning("push.send FAIL user=%s sub=%s status=%s",
-                                user_id, sub.id, status_code)
+                    _record_log(
+                        s,
+                        user_id,
+                        kind,
+                        sent=False,
+                        drop_reason=f"webpush_error_{status_code or 'unknown'}",
+                        body_preview=body,
+                    )
+                    log.warning(
+                        "push.send FAIL user=%s sub=%s status=%s", user_id, sub.id, status_code
+                    )
             except Exception as exc:  # noqa: BLE001
                 sub.last_error = f"unexpected:{exc!s}"[:500]
                 failed += 1
-                _record_log(s, user_id, kind, sent=False,
-                            drop_reason="unexpected_error",
-                            body_preview=body)
-                log.exception("push.send unexpected user=%s sub=%s: %s",
-                              user_id, sub.id, exc)
+                _record_log(
+                    s, user_id, kind, sent=False, drop_reason="unexpected_error", body_preview=body
+                )
+                log.exception("push.send unexpected user=%s sub=%s: %s", user_id, sub.id, exc)
 
         s.commit()
 

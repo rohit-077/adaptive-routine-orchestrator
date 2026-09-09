@@ -11,11 +11,12 @@ rescore historical plans.
 from __future__ import annotations
 
 import logging
-from datetime import date as date_cls, time as time_cls
+from datetime import date as date_cls
+from datetime import time as time_cls
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -56,9 +57,12 @@ class PauseIn(BaseModel):
 
 def _serialise_user(s: Session, user: models.User) -> MeOut:
     metric = s.execute(
-        select(models.UserMetric).where(
+        select(models.UserMetric)
+        .where(
             models.UserMetric.user_id == user.id,
-        ).order_by(models.UserMetric.effective_date.desc()).limit(1)
+        )
+        .order_by(models.UserMetric.effective_date.desc())
+        .limit(1)
     ).scalar_one_or_none()
     return MeOut(
         user_id=str(user.id),
@@ -72,9 +76,13 @@ def _serialise_user(s: Session, user: models.User) -> MeOut:
         current_metrics=(
             {
                 "effective_date": metric.effective_date.isoformat(),
-                "bodyweight_kg": float(metric.bodyweight_kg) if metric.bodyweight_kg is not None else None,
+                "bodyweight_kg": float(metric.bodyweight_kg)
+                if metric.bodyweight_kg is not None
+                else None,
                 "calorie_target": metric.calorie_target,
-            } if metric else None
+            }
+            if metric
+            else None
         ),
     )
 
@@ -110,7 +118,7 @@ def patch_me(
             h, m = payload.wake_time.split(":", 1)
             user.wake_time = time_cls(int(h), int(m))
         except ValueError as exc:
-            raise HTTPException(status_code=422, detail=f"wake_time invalid: {exc}")
+            raise HTTPException(status_code=422, detail=f"wake_time invalid: {exc}") from exc
     if payload.notification_frequency is not None:
         user.notification_frequency = payload.notification_frequency
     if payload.difficulty is not None:

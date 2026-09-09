@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import logging
 from datetime import date as date_cls
-from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -44,7 +43,8 @@ class MetricOut(BaseModel):
 
 def _serialise(m: models.UserMetric) -> MetricOut:
     return MetricOut(
-        id=str(m.id), user_id=str(m.user_id),
+        id=str(m.id),
+        user_id=str(m.user_id),
         effective_date=m.effective_date.isoformat(),
         bodyweight_kg=float(m.bodyweight_kg) if m.bodyweight_kg is not None else None,
         calorie_target=m.calorie_target,
@@ -58,11 +58,18 @@ def list_metrics(
     user_id: UUID = Depends(current_user_id),
     s: Session = Depends(db_session),
 ) -> list[MetricOut]:
-    rows = s.execute(
-        select(models.UserMetric).where(
-            models.UserMetric.user_id == user_id,
-        ).order_by(desc(models.UserMetric.effective_date)).limit(limit)
-    ).scalars().all()
+    rows = (
+        s.execute(
+            select(models.UserMetric)
+            .where(
+                models.UserMetric.user_id == user_id,
+            )
+            .order_by(desc(models.UserMetric.effective_date))
+            .limit(limit)
+        )
+        .scalars()
+        .all()
+    )
     return [_serialise(m) for m in rows]
 
 

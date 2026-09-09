@@ -22,10 +22,11 @@ from __future__ import annotations
 
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeoutError
 from datetime import date as date_cls
-from typing import Any, Callable, Literal, TypedDict
-from uuid import uuid4
+from typing import Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
@@ -46,7 +47,7 @@ NegotiationStatus = Literal["running", "resolved", "escalated"]
 # §6.4 — soft timeout = log warning; hard timeout = trigger fallback.
 # Tuple is (soft_seconds, hard_seconds).
 _TIMEOUTS: dict[str, tuple[float, float]] = {
-    "plan":     (15.0, 60.0),
+    "plan": (15.0, 60.0),
     "validate": (3.0, 8.0),
     "negotiate": (10.0, 30.0),
 }
@@ -55,7 +56,7 @@ _TIMEOUTS: dict[str, tuple[float, float]] = {
 _EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="aro-node")
 
 
-class NodeHardTimeout(Exception):
+class NodeHardTimeout(Exception):  # noqa: N818 — renaming ripples through every call site
     """Raised when a node exceeds its hard timeout (caller applies fallback)."""
 
 
@@ -73,8 +74,9 @@ def _run_with_timeout(name: str, fn: Callable[[], Any]) -> Any:
     try:
         return fut.result(timeout=soft)
     except FuturesTimeoutError:
-        log.warning("node=%s soft timeout (%.1fs) exceeded — waiting up to hard %.1fs",
-                    name, soft, hard)
+        log.warning(
+            "node=%s soft timeout (%.1fs) exceeded — waiting up to hard %.1fs", name, soft, hard
+        )
     try:
         return fut.result(timeout=max(0.0, hard - (time.monotonic() - started)))
     except FuturesTimeoutError as exc:
@@ -84,12 +86,13 @@ def _run_with_timeout(name: str, fn: Callable[[], Any]) -> Any:
 
 class NegotiationState(TypedDict, total=False):
     """LangGraph state — see agent_prompts.md §6."""
+
     # Plan-creation inputs (consumed by the plan node)
     plan_inputs: dict[str, Any]
     # Live state
     plan: Plan
     violations: list[ScoredViolation]
-    turn: int                      # 0 on entry; incremented by negotiate
+    turn: int  # 0 on entry; incremented by negotiate
     history: list[NegotiationTurn]
     user_note: str | None
     patterns: list[dict[str, Any]]
@@ -109,6 +112,7 @@ class NegotiationState(TypedDict, total=False):
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _hard_count(violations: list[ScoredViolation]) -> int:
     return sum(1 for v in violations if v.source == "rule_hard")
 
@@ -117,9 +121,12 @@ def _soft_count(violations: list[ScoredViolation]) -> int:
     return sum(1 for v in violations if v.source == "rule_soft")
 
 
-def _score_total_penalty(plan: Plan, state: Any,
-                         difficulty: dict[str, str] | None,
-                         dynamic_state: dict[str, float] | None) -> float:
+def _score_total_penalty(
+    plan: Plan,
+    state: Any,
+    difficulty: dict[str, str] | None,
+    dynamic_state: dict[str, float] | None,
+) -> float:
     res = score_plan(plan, state, difficulty=difficulty, dynamic_state=dynamic_state)
     return -float(res.penalty_total)  # penalty_total is negative; flip sign
 
@@ -129,9 +136,16 @@ def _score_total_penalty(plan: Plan, state: Any,
 # ---------------------------------------------------------------------------
 
 _PLANNER_KEYS = {
-    "user_profile", "goals", "constraints", "plan_date",
-    "calendar_events", "patterns", "prior_plan", "strategy_hint",
-    "domain_hints", "rules",
+    "user_profile",
+    "goals",
+    "constraints",
+    "plan_date",
+    "calendar_events",
+    "patterns",
+    "prior_plan",
+    "strategy_hint",
+    "domain_hints",
+    "rules",
 }
 
 
@@ -155,11 +169,13 @@ def plan_node(state: NegotiationState) -> dict[str, Any]:
     flags = list(state.get("timeout_flags") or [])
     turn_idx = int(state.get("turn", 0))
 
-    with obs.span("plan_node", metadata={"turn": turn_idx,
-                                         "reseed": cur is not None and turn_idx > 0}) as sp:
+    with obs.span(
+        "plan_node", metadata={"turn": turn_idx, "reseed": cur is not None and turn_idx > 0}
+    ) as sp:
         try:
             plan, _extras = _run_with_timeout(
-                "plan", lambda: planner_agent.propose_plan(**inputs),
+                "plan",
+                lambda: planner_agent.propose_plan(**inputs),
             )
         except NodeHardTimeout:
             prior = cur or inputs.get("prior_plan")
@@ -169,26 +185,30 @@ def plan_node(state: NegotiationState) -> dict[str, Any]:
             if not isinstance(prior, Plan):
                 prior = Plan.model_validate(prior)
             flags.append("plan")
-            sp.update(level="WARNING",
-                      metadata={"timeout": "hard", "fallback": "prior_plan"},
-                      output={"plan_id": str(prior.id)})
-            history.append(NegotiationTurn(
-                iteration=turn_idx, agent="planner",
-                output={"timeout": "hard", "fallback": "prior_plan",
-                        "plan_id": str(prior.id)},
-            ))
-            return {"plan": prior, "history": history, "status": "running",
-                    "timeout_flags": flags}
+            sp.update(
+                level="WARNING",
+                metadata={"timeout": "hard", "fallback": "prior_plan"},
+                output={"plan_id": str(prior.id)},
+            )
+            history.append(
+                NegotiationTurn(
+                    iteration=turn_idx,
+                    agent="planner",
+                    output={"timeout": "hard", "fallback": "prior_plan", "plan_id": str(prior.id)},
+                )
+            )
+            return {"plan": prior, "history": history, "status": "running", "timeout_flags": flags}
 
         sp.update(output={"plan_id": str(plan.id), "blocks": len(plan.blocks)})
 
-    history.append(NegotiationTurn(
-        iteration=turn_idx,
-        agent="planner",
-        output={"plan_id": str(plan.id), "blocks": len(plan.blocks)},
-    ))
-    return {"plan": plan, "history": history, "status": "running",
-            "timeout_flags": flags}
+    history.append(
+        NegotiationTurn(
+            iteration=turn_idx,
+            agent="planner",
+            output={"plan_id": str(plan.id), "blocks": len(plan.blocks)},
+        )
+    )
+    return {"plan": plan, "history": history, "status": "running", "timeout_flags": flags}
 
 
 def validate_node(state: NegotiationState) -> dict[str, Any]:
@@ -209,7 +229,8 @@ def validate_node(state: NegotiationState) -> dict[str, Any]:
             violations = _run_with_timeout(
                 "validate",
                 lambda: constraint_agent.evaluate_plan(
-                    plan, severity_state,
+                    plan,
+                    severity_state,
                     difficulty=difficulty,
                     dynamic_state=dynamic_state,
                     enrich=enrich,
@@ -217,12 +238,14 @@ def validate_node(state: NegotiationState) -> dict[str, Any]:
             )
         except NodeHardTimeout:
             flags.append("validate")
-            sp.update(level="WARNING",
-                      metadata={"timeout": "hard", "fallback": "empty_violations"})
-            history.append(NegotiationTurn(
-                iteration=turn_idx, agent="constraint",
-                output={"timeout": "hard", "fallback": "empty_violations"},
-            ))
+            sp.update(level="WARNING", metadata={"timeout": "hard", "fallback": "empty_violations"})
+            history.append(
+                NegotiationTurn(
+                    iteration=turn_idx,
+                    agent="constraint",
+                    output={"timeout": "hard", "fallback": "empty_violations"},
+                )
+            )
             return {
                 "violations": [],
                 "history": history,
@@ -233,11 +256,13 @@ def validate_node(state: NegotiationState) -> dict[str, Any]:
         h, s = _hard_count(violations), _soft_count(violations)
         sp.update(output={"hard": h, "soft": s, "total": len(violations)})
 
-    history.append(NegotiationTurn(
-        iteration=turn_idx,
-        agent="constraint",
-        output={"hard": h, "soft": s, "total": len(violations)},
-    ))
+    history.append(
+        NegotiationTurn(
+            iteration=turn_idx,
+            agent="constraint",
+            output={"hard": h, "soft": s, "total": len(violations)},
+        )
+    )
     return {
         "violations": violations,
         "history": history,
@@ -260,18 +285,22 @@ def negotiate_node(state: NegotiationState) -> dict[str, Any]:
     history = list(state.get("history") or [])
     flags = list(state.get("timeout_flags") or [])
 
-    nego_span_cm = obs.span("negotiate_node", metadata={
-        "turn": turn,
-        "input_hard": _hard_count(violations),
-        "input_soft": _soft_count(violations),
-    })
+    nego_span_cm = obs.span(
+        "negotiate_node",
+        metadata={
+            "turn": turn,
+            "input_hard": _hard_count(violations),
+            "input_soft": _soft_count(violations),
+        },
+    )
     nego_span = nego_span_cm.__enter__()
     try:
         try:
             nt = _run_with_timeout(
                 "negotiate",
                 lambda: negotiator_agent.negotiate(
-                    plan, violations,
+                    plan,
+                    violations,
                     patterns=state.get("patterns") or [],
                     user_note=state.get("user_note"),
                     turn_number=turn,
@@ -279,20 +308,30 @@ def negotiate_node(state: NegotiationState) -> dict[str, Any]:
             )
         except NodeHardTimeout:
             flags.append("negotiate")
-            nego_span.update(level="WARNING",
-                             metadata={"timeout": "hard", "fallback": "skip_turn"})
-            history.append(NegotiationTurn(
-                iteration=turn, agent="negotiator",
-                output={"timeout": "hard", "fallback": "skip_turn"},
-            ))
+            nego_span.update(level="WARNING", metadata={"timeout": "hard", "fallback": "skip_turn"})
+            history.append(
+                NegotiationTurn(
+                    iteration=turn,
+                    agent="negotiator",
+                    output={"timeout": "hard", "fallback": "skip_turn"},
+                )
+            )
             nego_span_cm.__exit__(None, None, None)
             if turn >= _MAX_TURNS:
-                return {"turn": turn, "history": history,
-                        "status": "escalated", "final_route": "escalate",
-                        "timeout_flags": flags}
-            return {"turn": turn, "history": history,
-                    "status": "running", "final_route": "plan",
-                    "timeout_flags": flags}
+                return {
+                    "turn": turn,
+                    "history": history,
+                    "status": "escalated",
+                    "final_route": "escalate",
+                    "timeout_flags": flags,
+                }
+            return {
+                "turn": turn,
+                "history": history,
+                "status": "running",
+                "final_route": "plan",
+                "timeout_flags": flags,
+            }
     except BaseException:
         nego_span_cm.__exit__(None, None, None)
         raise
@@ -310,8 +349,10 @@ def negotiate_node(state: NegotiationState) -> dict[str, Any]:
             continue
         try:
             cand_violations = constraint_agent.evaluate_plan(
-                cand, severity_state,
-                difficulty=difficulty, dynamic_state=dynamic_state,
+                cand,
+                severity_state,
+                difficulty=difficulty,
+                dynamic_state=dynamic_state,
                 enrich=False,
             )
         except Exception as exc:
@@ -323,46 +364,59 @@ def negotiate_node(state: NegotiationState) -> dict[str, Any]:
             log.warning("re-score failed for alt %d: %s", ai, exc)
             penalty = float("inf")
 
-        ranked.append({
-            "alt_index": ai,
-            "candidate": cand,
-            "violations": cand_violations,
-            "hard": _hard_count(cand_violations),
-            "soft": _soft_count(cand_violations),
-            "penalty": penalty,
-            "raw": alt,
-        })
+        ranked.append(
+            {
+                "alt_index": ai,
+                "candidate": cand,
+                "violations": cand_violations,
+                "hard": _hard_count(cand_violations),
+                "soft": _soft_count(cand_violations),
+                "penalty": penalty,
+                "raw": alt,
+            }
+        )
 
     # Rank: 0-hard first; then lowest soft; then lowest penalty.
     ranked.sort(key=lambda r: (r["hard"], r["soft"], r["penalty"]))
-    history.append(NegotiationTurn(
-        iteration=turn, agent="negotiator",
-        output={
-            "alternatives_count": len(alternatives),
-            "ranked": [
-                {"alt_index": r["alt_index"], "hard": r["hard"],
-                 "soft": r["soft"], "penalty": round(r["penalty"], 2)}
-                for r in ranked
-            ],
-            "llm_status": nego_status,
-            "notes": (nt.output or {}).get("notes"),
-        },
-    ))
+    history.append(
+        NegotiationTurn(
+            iteration=turn,
+            agent="negotiator",
+            output={
+                "alternatives_count": len(alternatives),
+                "ranked": [
+                    {
+                        "alt_index": r["alt_index"],
+                        "hard": r["hard"],
+                        "soft": r["soft"],
+                        "penalty": round(r["penalty"], 2),
+                    }
+                    for r in ranked
+                ],
+                "llm_status": nego_status,
+                "notes": (nt.output or {}).get("notes"),
+            },
+        )
+    )
 
     # Decide route per §6 edges.
     base: dict[str, Any] = {
-        "turn": turn, "history": history, "timeout_flags": flags,
+        "turn": turn,
+        "history": history,
+        "timeout_flags": flags,
     }
 
     def _close(route: str, top: dict[str, Any] | None) -> None:
-        nego_span.update(output={
-            "route": route,
-            "alternatives_count": len(alternatives),
-            "llm_status": nego_status,
-            "chosen_alt": (top or {}).get("alt_index"),
-            "chosen_hard": (top or {}).get("hard"),
-            "chosen_soft": (top or {}).get("soft"),
-        })
+        nego_span.update(
+            output={
+                "route": route,
+                "alternatives_count": len(alternatives),
+                "llm_status": nego_status,
+                "chosen_alt": (top or {}).get("alt_index"),
+                "chosen_hard": (top or {}).get("hard"),
+                "chosen_soft": (top or {}).get("soft"),
+            }
+        )
         nego_span_cm.__exit__(None, None, None)
 
     if nego_status == "escalate" or not ranked:
@@ -376,8 +430,7 @@ def negotiate_node(state: NegotiationState) -> dict[str, Any]:
     cand_plan: Plan = top["candidate"]
     cand_violations: list[ScoredViolation] = top["violations"]
 
-    if (top["hard"] == 0 and turn < _MAX_TURNS
-            and top["soft"] <= prior_soft):
+    if top["hard"] == 0 and turn < _MAX_TURNS and top["soft"] <= prior_soft:
         _close("commit", top)
         return {
             **base,
@@ -417,10 +470,12 @@ def commit_node(state: NegotiationState) -> dict[str, Any]:
     (scoring_system.md §10).
     """
     plan: Plan = state["plan"]
-    accepted = plan.model_copy(update={
-        "status": "accepted",
-        "iterations": int(state.get("turn", 0)),
-    })
+    accepted = plan.model_copy(
+        update={
+            "status": "accepted",
+            "iterations": int(state.get("turn", 0)),
+        }
+    )
     history = list(state.get("history") or [])
 
     inputs = state.get("plan_inputs") or {}
@@ -445,32 +500,44 @@ def commit_node(state: NegotiationState) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001
             log.warning("commit_node: scoring snapshot failed: %s", exc)
 
-    history.append(NegotiationTurn(
-        iteration=int(state.get("turn", 0)),
-        agent="planner",  # commit is a system action; reuse planner slot
-        output={"committed_plan_id": str(accepted.id),
+    history.append(
+        NegotiationTurn(
+            iteration=int(state.get("turn", 0)),
+            agent="planner",  # commit is a system action; reuse planner slot
+            output={
+                "committed_plan_id": str(accepted.id),
                 "hard": _hard_count(state.get("violations") or []),
                 "soft": _soft_count(state.get("violations") or []),
                 "adherence_pct": (snapshot or {}).get("adherence_pct"),
-                "plan_version": (snapshot or {}).get("plan_version")},
-    ))
-    return {"plan": accepted, "status": "resolved", "history": history,
-            "final_route": "commit", "scoring_snapshot": snapshot}
+                "plan_version": (snapshot or {}).get("plan_version"),
+            },
+        )
+    )
+    return {
+        "plan": accepted,
+        "status": "resolved",
+        "history": history,
+        "final_route": "commit",
+        "scoring_snapshot": snapshot,
+    }
 
 
 def escalate_node(state: NegotiationState) -> dict[str, Any]:
     """Mark plan escalated; surface to caller. No auto-commit."""
     plan: Plan = state["plan"]
-    escalated = plan.model_copy(update={
-        "status": "escalated",
-        "iterations": int(state.get("turn", 0)),
-    })
+    escalated = plan.model_copy(
+        update={
+            "status": "escalated",
+            "iterations": int(state.get("turn", 0)),
+        }
+    )
     return {"plan": escalated, "status": "escalated", "final_route": "escalate"}
 
 
 # ---------------------------------------------------------------------------
 # Edges
 # ---------------------------------------------------------------------------
+
 
 def _from_validate(state: NegotiationState) -> str:
     if _hard_count(state.get("violations") or []) == 0:
@@ -494,6 +561,7 @@ def _from_negotiate(state: NegotiationState) -> str:
 # Graph build + public entry
 # ---------------------------------------------------------------------------
 
+
 def _build_graph():
     g: StateGraph = StateGraph(NegotiationState)
     g.add_node("plan", plan_node)
@@ -504,11 +572,12 @@ def _build_graph():
 
     g.add_edge(START, "plan")
     g.add_edge("plan", "validate")
-    g.add_conditional_edges("validate", _from_validate,
-                            {"commit": "commit", "negotiate": "negotiate"})
-    g.add_conditional_edges("negotiate", _from_negotiate,
-                            {"commit": "commit", "escalate": "escalate",
-                             "plan": "plan"})
+    g.add_conditional_edges(
+        "validate", _from_validate, {"commit": "commit", "negotiate": "negotiate"}
+    )
+    g.add_conditional_edges(
+        "negotiate", _from_negotiate, {"commit": "commit", "escalate": "escalate", "plan": "plan"}
+    )
     g.add_edge("commit", END)
     g.add_edge("escalate", END)
     return g.compile()
@@ -567,9 +636,12 @@ def run_negotiation(
     # Frozen snapshot inputs for plans.scoring (data_model.md §1.17).
     # Only attached when caller provides all four — commit_node skips
     # snapshot computation otherwise.
-    if (difficulty_snapshot is not None and overrides_snapshot is not None
-            and dynamic_state_id is not None
-            and rules_catalogue_version is not None):
+    if (
+        difficulty_snapshot is not None
+        and overrides_snapshot is not None
+        and dynamic_state_id is not None
+        and rules_catalogue_version is not None
+    ):
         plan_inputs["difficulty_snapshot"] = difficulty_snapshot
         plan_inputs["overrides_snapshot"] = overrides_snapshot
         plan_inputs["dynamic_state_id"] = dynamic_state_id
@@ -588,9 +660,7 @@ def run_negotiation(
         "timeout_flags": [],
     }
     graph = get_graph()
-    result: NegotiationState = graph.invoke(
-        initial, config={"recursion_limit": recursion_limit}
-    )
+    result: NegotiationState = graph.invoke(initial, config={"recursion_limit": recursion_limit})
     return result
 
 

@@ -21,8 +21,9 @@ own the DB. This matches LangGraph's commit_node pattern.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Iterable
 from datetime import date as date_cls
-from typing import Any, Callable, Iterable
+from typing import Any
 from uuid import UUID
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -59,6 +60,7 @@ StatePersistFn = Callable[[UUID, dict[str, Any]], None]
 # ---------------------------------------------------------------------------
 # Job bodies — what the cron actually fires
 # ---------------------------------------------------------------------------
+
 
 def reflection_synthesis_tick(
     *,
@@ -126,6 +128,7 @@ def nightly_replan_tick(
 # ---------------------------------------------------------------------------
 # Scheduler factory
 # ---------------------------------------------------------------------------
+
 
 def build_scheduler(
     *,

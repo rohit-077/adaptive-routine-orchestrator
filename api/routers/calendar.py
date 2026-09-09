@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -45,9 +44,13 @@ class EventOut(BaseModel):
 
 def _serialise(e: models.CalendarEvent) -> EventOut:
     return EventOut(
-        id=str(e.id), user_id=str(e.user_id), title=e.title,
-        starts_at=e.starts_at.isoformat(), ends_at=e.ends_at.isoformat(),
-        source=e.source, external_id=e.external_id,
+        id=str(e.id),
+        user_id=str(e.user_id),
+        title=e.title,
+        starts_at=e.starts_at.isoformat(),
+        ends_at=e.ends_at.isoformat(),
+        source=e.source,
+        external_id=e.external_id,
         created_at=e.created_at.isoformat() if e.created_at else None,
     )
 
@@ -79,9 +82,12 @@ def create_event(
     if payload.ends_at <= payload.starts_at:
         raise HTTPException(status_code=422, detail="ends_at must be after starts_at")
     e = models.CalendarEvent(
-        user_id=user_id, title=payload.title,
-        starts_at=payload.starts_at, ends_at=payload.ends_at,
-        external_id=payload.external_id, source="manual",
+        user_id=user_id,
+        title=payload.title,
+        starts_at=payload.starts_at,
+        ends_at=payload.ends_at,
+        external_id=payload.external_id,
+        source="manual",
     )
     s.add(e)
     s.commit()

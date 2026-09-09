@@ -30,7 +30,8 @@ def upgrade() -> None:
     # Onboarding fills these; they must be optional at signup time.
     op.alter_column("users", "wake_time", existing_type=sa.Time(), nullable=True)
     op.alter_column(
-        "users", "domains",
+        "users",
+        "domains",
         existing_type=sa.dialects.postgresql.ARRAY(sa.Text()),
         nullable=False,
         server_default=sa.text("'{}'::text[]"),
@@ -39,7 +40,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.alter_column(
-        "users", "domains",
+        "users",
+        "domains",
         existing_type=sa.dialects.postgresql.ARRAY(sa.Text()),
         nullable=False,
         server_default=None,

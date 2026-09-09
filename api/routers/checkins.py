@@ -9,8 +9,10 @@ checkin) or a streak-stat fallback. Per spec: "Never null."
 
 from __future__ import annotations
 
+import contextlib
 import logging
-from datetime import date as date_cls, timedelta
+from datetime import date as date_cls
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
@@ -49,10 +51,13 @@ class CheckinIn(BaseModel):
 def _select_insight(s, user_id: UUID) -> dict[str, Any]:
     """Return one insight: most-recent active row, else streak-stat fallback."""
     row = s.execute(
-        select(models.Insight).where(
+        select(models.Insight)
+        .where(
             models.Insight.user_id == user_id,
             models.Insight.active.is_(True),
-        ).order_by(desc(models.Insight.created_at)).limit(1)
+        )
+        .order_by(desc(models.Insight.created_at))
+        .limit(1)
     ).scalar_one_or_none()
     if row is not None:
         return {
@@ -65,17 +70,23 @@ def _select_insight(s, user_id: UUID) -> dict[str, Any]:
     # Fallback: surface a real streak stat so the user sees signal, not filler.
     today = date_cls.today()
     week_ago = today - timedelta(days=7)
-    checkins_7d = s.execute(
-        select(func.count(models.CheckIn.id)).where(
-            models.CheckIn.user_id == user_id,
-            models.CheckIn.checkin_date > week_ago,
-            models.CheckIn.checkin_date <= today,
-        )
-    ).scalar_one() or 0
+    checkins_7d = (
+        s.execute(
+            select(func.count(models.CheckIn.id)).where(
+                models.CheckIn.user_id == user_id,
+                models.CheckIn.checkin_date > week_ago,
+                models.CheckIn.checkin_date <= today,
+            )
+        ).scalar_one()
+        or 0
+    )
     if checkins_7d >= 5:
         text = f"You've reflected {checkins_7d} of the last 7 days — that's a real habit forming."
     elif checkins_7d >= 2:
-        text = f"{checkins_7d} reflections this week. A few more days of data and patterns will start emerging."
+        text = (
+            f"{checkins_7d} reflections this week. A few more days of data "
+            "and patterns will start emerging."
+        )
     else:
         text = "First checkins logged. Patterns need ~5 days of data — keep going."
     return {
@@ -94,6 +105,7 @@ def get_today_checkin(
 ) -> dict[str, Any] | None:
     """Return the user's most recent checkin for today, or None."""
     import json as _json
+
     today = date_cls.today()
     row = s.execute(
         select(models.CheckIn).where(
@@ -119,8 +131,7 @@ def get_today_checkin(
     }
 
 
-def _build_summary(s: Session, user_id: UUID,
-                   payload: CheckinIn) -> dict[str, Any] | None:
+def _build_summary(s: Session, user_id: UUID, payload: CheckinIn) -> dict[str, Any] | None:
     """Compose the per-task + overall debrief for the just-submitted checkin."""
     from ..services.reflection_summary import summarise, task_penalty
 
@@ -135,11 +146,14 @@ def _build_summary(s: Session, user_id: UUID,
     ).scalar_one_or_none()
     if plan is None:
         plan = s.execute(
-            select(models.Plan).where(
+            select(models.Plan)
+            .where(
                 models.Plan.user_id == user_id,
                 models.Plan.plan_date <= payload.date,
                 models.Plan.status.in_(("accepted", "superseded")),
-            ).order_by(desc(models.Plan.plan_date)).limit(1)
+            )
+            .order_by(desc(models.Plan.plan_date))
+            .limit(1)
         ).scalar_one_or_none()
     if plan is None:
         return None
@@ -159,10 +173,8 @@ def _build_summary(s: Session, user_id: UUID,
     mood_reasons: list[str] = []
     for a in payload.answers:
         if a.q == "motivation":
-            try:
+            with contextlib.suppress(ValueError):
                 motivation = int(a.a) if a.a else None
-            except ValueError:
-                pass
             continue
         if a.q == "motivation_reason":
             motivation_reasons = [x for x in (a.a or "").split(",") if x]
@@ -175,10 +187,8 @@ def _build_summary(s: Session, user_id: UUID,
             continue
         slot = per_block.setdefault(k, {"reasons": [], "note": "", "score": None})
         if a.q == "task_score":
-            try:
+            with contextlib.suppress(ValueError):
                 slot["score"] = int(a.a) if a.a is not None else None
-            except ValueError:
-                pass
         elif a.q.startswith("task_reason_"):
             slot["reasons"] = [x for x in (a.a or "").split(",") if x]
         elif a.q == "task_note":
@@ -190,15 +200,17 @@ def _build_summary(s: Session, user_id: UUID,
             continue
         b = blocks_by_key.get(k, {})
         score = int(v["score"])
-        per_block_inputs.append({
-            "block_id": k,
-            "title": b.get("title") or (b.get("kind") or "task").replace("_", " "),
-            "kind": b.get("kind"),
-            "score": score,
-            "penalty": task_penalty(score),
-            "reasons": v["reasons"],
-            "note": v["note"],
-        })
+        per_block_inputs.append(
+            {
+                "block_id": k,
+                "title": b.get("title") or (b.get("kind") or "task").replace("_", " "),
+                "kind": b.get("kind"),
+                "score": score,
+                "penalty": task_penalty(score),
+                "reasons": v["reasons"],
+                "note": v["note"],
+            }
+        )
     if not per_block_inputs:
         return None
 
@@ -216,17 +228,19 @@ def _build_summary(s: Session, user_id: UUID,
     total_penalty = 0.0
     for b in per_block_inputs:
         n = narrative_by_id.get(b["block_id"], {})
-        blocks_out.append({
-            "block_id": b["block_id"],
-            "title": b["title"],
-            "kind": b["kind"],
-            "score": b["score"],
-            "penalty": b["penalty"],
-            "reasons": b["reasons"],
-            "note": b["note"],
-            "why": n.get("why") or "Logged.",
-            "suggestion": n.get("suggestion") or "Carry the lesson into tomorrow.",
-        })
+        blocks_out.append(
+            {
+                "block_id": b["block_id"],
+                "title": b["title"],
+                "kind": b["kind"],
+                "score": b["score"],
+                "penalty": b["penalty"],
+                "reasons": b["reasons"],
+                "note": b["note"],
+                "why": n.get("why") or "Logged.",
+                "suggestion": n.get("suggestion") or "Carry the lesson into tomorrow.",
+            }
+        )
         total_penalty += b["penalty"]
     return {
         "plan_id": str(plan.id),
@@ -258,6 +272,7 @@ def post_checkin(
     note = None
     if note_blob:
         import json as _json
+
         note = _json.dumps(note_blob, separators=(",", ":"))
 
     stmt = (

@@ -23,9 +23,12 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from datetime import date as date_cls, datetime, time as time_cls, timedelta, timezone
+from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
+from datetime import date as date_cls
+from datetime import time as time_cls
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import desc, select
@@ -36,7 +39,6 @@ from ..db.session import SessionLocal
 from ..schemas import PatternBatch
 from ..scoring import DYNAMIC_CLAMP
 from ..scoring.dynamic_state import (
-    DOMAINS,
     DynamicStateSignal,
     compute_dynamic_state,
 )
@@ -74,6 +76,7 @@ def _rules_catalogue_version() -> str:
 # user_iter — every active user (no soft delete on users; pause is non-skip)
 # ---------------------------------------------------------------------------
 
+
 def user_iter() -> Iterable[UUID]:
     with SessionLocal() as s:
         rows = s.execute(select(models.User.id)).scalars().all()
@@ -84,10 +87,12 @@ def user_iter() -> Iterable[UUID]:
 # Mode B inputs/persist
 # ---------------------------------------------------------------------------
 
+
 def pattern_inputs(user_id: UUID) -> dict[str, Any]:
     """Read 14d completions + checkins + existing patterns for Mode B."""
-    from datetime import datetime, timedelta, timezone
-    cutoff = datetime.now(timezone.utc) - timedelta(days=14)
+    from datetime import datetime, timedelta
+
+    cutoff = datetime.now(UTC) - timedelta(days=14)
     with SessionLocal() as s:
         completions = [
             {
@@ -98,9 +103,9 @@ def pattern_inputs(user_id: UUID) -> dict[str, Any]:
                 "created_at": c.created_at.isoformat() if c.created_at else None,
             }
             for c in s.query(models.Completion)
-                .filter(models.Completion.user_id == user_id)
-                .filter(models.Completion.created_at >= cutoff)
-                .all()
+            .filter(models.Completion.user_id == user_id)
+            .filter(models.Completion.created_at >= cutoff)
+            .all()
         ]
         checkins = [
             {
@@ -112,9 +117,9 @@ def pattern_inputs(user_id: UUID) -> dict[str, Any]:
                 "note": ck.note,
             }
             for ck in s.query(models.CheckIn)
-                .filter_by(user_id=user_id)
-                .filter(models.CheckIn.checkin_date >= cutoff)
-                .all()
+            .filter_by(user_id=user_id)
+            .filter(models.CheckIn.checkin_date >= cutoff)
+            .all()
         ]
         existing = [
             {
@@ -123,9 +128,7 @@ def pattern_inputs(user_id: UUID) -> dict[str, Any]:
                 "body": p.body,
                 "weight": float(p.weight),
             }
-            for p in s.query(models.DomainPattern)
-                .filter_by(user_id=user_id)
-                .all()
+            for p in s.query(models.DomainPattern).filter_by(user_id=user_id).all()
         ]
     return {
         "completions": completions,
@@ -197,7 +200,7 @@ def pattern_persist(user_id: UUID, batch: PatternBatch) -> None:
 
         # Mirror new patterns to Pinecone after commit so vector ids match
         # what the user table now exposes.
-        for p, row in zip(batch.new_patterns, new_rows):
+        for p, row in zip(batch.new_patterns, new_rows, strict=True):
             domain = p.domains[0] if p.domains else "cross"
             memory.upsert_pattern(
                 pattern_id=row.id,
@@ -210,13 +213,17 @@ def pattern_persist(user_id: UUID, batch: PatternBatch) -> None:
 
     log.info(
         "pattern_persist user=%s new=%d updates=%d retired=%d",
-        user_id, len(batch.new_patterns), len(batch.updates), len(batch.retired),
+        user_id,
+        len(batch.new_patterns),
+        len(batch.updates),
+        len(batch.retired),
     )
 
 
 # ---------------------------------------------------------------------------
 # Mode C inputs/persist
 # ---------------------------------------------------------------------------
+
 
 def _build_signal(
     *,
@@ -240,9 +247,7 @@ def _build_signal(
         totals[dom] += 1
         if status == "done":
             dones[dom] += 1
-    adherence_7d = {
-        d: (dones[d] / totals[d]) for d in domains if totals[d] > 0
-    }
+    adherence_7d = {d: (dones[d] / totals[d]) for d in domains if totals[d] > 0}
 
     # streak_days[domain] = consecutive recent days with at least one done
     # (kept simple — finer streak semantics belong in scoring_system.md §7).
@@ -278,6 +283,7 @@ def state_inputs(user_id: UUID, today: date_cls) -> dict[str, Any]:
     row stores both rules-base and llm-adjust separately (data_model.md §1.15).
     """
     from datetime import timedelta
+
     cutoff = today - timedelta(days=7)
     with SessionLocal() as s:
         user = s.get(models.User, user_id)
@@ -285,15 +291,17 @@ def state_inputs(user_id: UUID, today: date_cls) -> dict[str, Any]:
 
         checkin_rows = list(
             s.query(models.CheckIn)
-                .filter_by(user_id=user_id)
-                .filter(models.CheckIn.checkin_date >= cutoff)
-                .all()
+            .filter_by(user_id=user_id)
+            .filter(models.CheckIn.checkin_date >= cutoff)
+            .all()
         )
         checkins = [
             {
                 "checkin_date": ck.checkin_date.isoformat(),
-                "energy": ck.energy, "mood": ck.mood,
-                "soreness": ck.soreness, "stress": ck.stress,
+                "energy": ck.energy,
+                "mood": ck.mood,
+                "soreness": ck.soreness,
+                "stress": ck.stress,
                 "note": ck.note,
             }
             for ck in checkin_rows
@@ -310,10 +318,7 @@ def state_inputs(user_id: UUID, today: date_cls) -> dict[str, Any]:
             .filter(models.Completion.created_at >= cutoff)
             .all()
         )
-        completions_audit = [
-            {"status": status, "domain": dom}
-            for status, dom in completion_join
-        ]
+        completions_audit = [{"status": status, "domain": dom} for status, dom in completion_join]
 
     signal, _audit = _build_signal(
         checkins=checkin_rows,
@@ -324,14 +329,13 @@ def state_inputs(user_id: UUID, today: date_cls) -> dict[str, Any]:
     # rules_base layer here (no LLM, no clamp) so Mode C sees what the
     # floor says before adding nuance.
     det_result = compute_dynamic_state(signal, llm_adjust=None)
-    rules_base = {
-        d: 1.0 + det_result.deterministic_deltas.get(d, 0.0)
-        for d in domains
-    }
+    rules_base = {d: 1.0 + det_result.deterministic_deltas.get(d, 0.0) for d in domains}
     triggers = [
-        {"trigger_id": rid.split(":", 1)[0],
-         "applied_to": rid.split(":", 1)[1] if ":" in rid else None,
-         "delta": None}
+        {
+            "trigger_id": rid.split(":", 1)[0],
+            "applied_to": rid.split(":", 1)[1] if ":" in rid else None,
+            "delta": None,
+        }
         for rid in det_result.rules_fired
     ]
 
@@ -387,18 +391,29 @@ def state_persist(user_id: UUID, payload: dict[str, Any]) -> None:
     stmt = pg_insert(models.DailyDynamicState).values(**values)
     stmt = stmt.on_conflict_do_update(
         index_elements=["user_id", "state_date"],
-        set_={k: stmt.excluded[k] for k in (
-            "multipliers", "rules_base", "llm_adjust",
-            "posture", "rationale", "signals", "triggers", "reflection_failed",
-        )},
+        set_={
+            k: stmt.excluded[k]
+            for k in (
+                "multipliers",
+                "rules_base",
+                "llm_adjust",
+                "posture",
+                "rationale",
+                "signals",
+                "triggers",
+                "reflection_failed",
+            )
+        },
     )
     with SessionLocal() as s:
         s.execute(stmt)
         s.commit()
     log.info(
         "state_persist user=%s date=%s failed=%s domains=%d",
-        user_id, payload["state_date"],
-        values["reflection_failed"], len(multipliers),
+        user_id,
+        payload["state_date"],
+        values["reflection_failed"],
+        len(multipliers),
     )
 
 
@@ -406,6 +421,7 @@ def state_persist(user_id: UUID, payload: dict[str, Any]) -> None:
 # Nightly replan — load planner inputs from Postgres, invoke LangGraph,
 # persist plan + scoring snapshot + negotiation history.
 # ---------------------------------------------------------------------------
+
 
 def _load_planner_inputs(s, user: models.User, plan_date: date_cls) -> dict[str, Any]:
     """Read every row the Planner / Validator / Negotiator need for one cycle.
@@ -417,59 +433,95 @@ def _load_planner_inputs(s, user: models.User, plan_date: date_cls) -> dict[str,
     uid = user.id
 
     # Active goals
-    goal_rows = s.execute(
-        select(models.Goal).where(
-            models.Goal.user_id == uid,
-            models.Goal.active.is_(True),
-            models.Goal.deleted_at.is_(None),
+    goal_rows = (
+        s.execute(
+            select(models.Goal).where(
+                models.Goal.user_id == uid,
+                models.Goal.active.is_(True),
+                models.Goal.deleted_at.is_(None),
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     goals = [
-        {"id": str(g.id), "domain": g.domain, "title": g.title,
-         "horizon": g.horizon, "priority": g.priority,
-         "success_metric": g.success_metric}
+        {
+            "id": str(g.id),
+            "domain": g.domain,
+            "title": g.title,
+            "horizon": g.horizon,
+            "priority": g.priority,
+            "success_metric": g.success_metric,
+        }
         for g in goal_rows
     ]
 
     # Active constraints
-    cons_rows = s.execute(
-        select(models.Constraint).where(
-            models.Constraint.user_id == uid,
-            models.Constraint.deleted_at.is_(None),
+    cons_rows = (
+        s.execute(
+            select(models.Constraint).where(
+                models.Constraint.user_id == uid,
+                models.Constraint.deleted_at.is_(None),
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     constraints = [
-        {"id": str(c.id), "kind": c.kind, "spec": dict(c.spec or {}),
-         "hard": bool(c.hard), "source": c.source}
+        {
+            "id": str(c.id),
+            "kind": c.kind,
+            "spec": dict(c.spec or {}),
+            "hard": bool(c.hard),
+            "source": c.source,
+        }
         for c in cons_rows
     ]
 
     # Calendar events for plan_date (UTC bounds — agents render in user tz)
-    day_start = datetime.combine(plan_date, time_cls.min, tzinfo=timezone.utc)
+    day_start = datetime.combine(plan_date, time_cls.min, tzinfo=UTC)
     day_end = day_start + timedelta(days=1)
-    cal_rows = s.execute(
-        select(models.CalendarEvent).where(
-            models.CalendarEvent.user_id == uid,
-            models.CalendarEvent.starts_at < day_end,
-            models.CalendarEvent.ends_at > day_start,
+    cal_rows = (
+        s.execute(
+            select(models.CalendarEvent).where(
+                models.CalendarEvent.user_id == uid,
+                models.CalendarEvent.starts_at < day_end,
+                models.CalendarEvent.ends_at > day_start,
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     calendar_events = [
-        {"id": str(c.id), "title": c.title, "starts_at": c.starts_at.isoformat(),
-         "ends_at": c.ends_at.isoformat(), "source": c.source}
+        {
+            "id": str(c.id),
+            "title": c.title,
+            "starts_at": c.starts_at.isoformat(),
+            "ends_at": c.ends_at.isoformat(),
+            "source": c.source,
+        }
         for c in cal_rows
     ]
 
     # Recent patterns — top 20 by created_at desc, both seed (zeros UUID) and user
-    pat_rows = s.execute(
-        select(models.DomainPattern).where(
-            models.DomainPattern.user_id.in_([uid, memory.SEED_USER_ID])
-        ).order_by(desc(models.DomainPattern.created_at)).limit(20)
-    ).scalars().all()
+    pat_rows = (
+        s.execute(
+            select(models.DomainPattern)
+            .where(models.DomainPattern.user_id.in_([uid, memory.SEED_USER_ID]))
+            .order_by(desc(models.DomainPattern.created_at))
+            .limit(20)
+        )
+        .scalars()
+        .all()
+    )
     patterns = [
-        {"id": str(p.id), "domain": p.domain, "body": p.body,
-         "weight": float(p.weight),
-         "is_seed": p.user_id == memory.SEED_USER_ID}
+        {
+            "id": str(p.id),
+            "domain": p.domain,
+            "body": p.body,
+            "weight": float(p.weight),
+            "is_seed": p.user_id == memory.SEED_USER_ID,
+        }
         for p in pat_rows
     ]
 
@@ -482,13 +534,15 @@ def _load_planner_inputs(s, user: models.User, plan_date: date_cls) -> dict[str,
     ).scalar_one_or_none()
     if dyn_row is None:
         dyn_row = s.execute(
-            select(models.DailyDynamicState).where(
+            select(models.DailyDynamicState)
+            .where(
                 models.DailyDynamicState.user_id == uid,
-            ).order_by(desc(models.DailyDynamicState.state_date)).limit(1)
+            )
+            .order_by(desc(models.DailyDynamicState.state_date))
+            .limit(1)
         ).scalar_one_or_none()
     dynamic_state: dict[str, float] = (
-        {k: float(v) for k, v in (dyn_row.multipliers or {}).items()}
-        if dyn_row else {}
+        {k: float(v) for k, v in (dyn_row.multipliers or {}).items()} if dyn_row else {}
     )
     dynamic_state_id = dyn_row.id if dyn_row else None
 
@@ -496,21 +550,28 @@ def _load_planner_inputs(s, user: models.User, plan_date: date_cls) -> dict[str,
     difficulty_snapshot: dict[str, str] = {
         d: str(level) for d, level in (user.difficulty or {}).items()
     }
-    ovr_rows = s.execute(
-        select(models.UserRuleOverride.rule_id).where(
-            models.UserRuleOverride.user_id == uid,
-            models.UserRuleOverride.disabled.is_(True),
+    ovr_rows = (
+        s.execute(
+            select(models.UserRuleOverride.rule_id).where(
+                models.UserRuleOverride.user_id == uid,
+                models.UserRuleOverride.disabled.is_(True),
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     overrides_snapshot = list(ovr_rows)
 
     # Prior plan (yesterday's accepted) — used by the §6.4 plan-node fallback
     prior_row = s.execute(
-        select(models.Plan).where(
+        select(models.Plan)
+        .where(
             models.Plan.user_id == uid,
             models.Plan.status == "accepted",
             models.Plan.plan_date < plan_date,
-        ).order_by(desc(models.Plan.plan_date)).limit(1)
+        )
+        .order_by(desc(models.Plan.plan_date))
+        .limit(1)
     ).scalar_one_or_none()
     prior_plan = None
     if prior_row is not None:
@@ -540,7 +601,11 @@ def _load_planner_inputs(s, user: models.User, plan_date: date_cls) -> dict[str,
     # data, not the None every caller used to implicitly pass — see
     # services/severity_state.py for why this was silently dead before.
     severity_state = build_severity_signal(
-        s, user, plan_date, cons_rows=cons_rows, cal_rows=cal_rows,
+        s,
+        user,
+        plan_date,
+        cons_rows=cons_rows,
+        cal_rows=cal_rows,
     )
 
     return {
@@ -570,8 +635,9 @@ def _load_planner_inputs(s, user: models.User, plan_date: date_cls) -> dict[str,
     }
 
 
-def _persist_plan_result(s, user_id: UUID, plan_date: date_cls,
-                         result: dict[str, Any]) -> UUID | None:
+def _persist_plan_result(
+    s, user_id: UUID, plan_date: date_cls, result: dict[str, Any]
+) -> UUID | None:
     """Insert the new Plan row + every NegotiationTurn from history.
 
     Returns the new plan id, or None if the cycle escalated without a
@@ -601,14 +667,15 @@ def _persist_plan_result(s, user_id: UUID, plan_date: date_cls,
         user_id=user_id,
         plan_date=plan_date,
         status=status,
-        blocks=[b.model_dump(mode="json") if hasattr(b, "model_dump") else b
-                for b in plan.blocks],
-        decisions=[d.model_dump(mode="json") if hasattr(d, "model_dump") else d
-                   for d in (plan.decisions or [])],
+        blocks=[b.model_dump(mode="json") if hasattr(b, "model_dump") else b for b in plan.blocks],
+        decisions=[
+            d.model_dump(mode="json") if hasattr(d, "model_dump") else d
+            for d in (plan.decisions or [])
+        ],
         iterations=int(result.get("turn", 0)),
         plan_version=plan_version,
         scoring=snapshot or None,
-        accepted_at=datetime.now(timezone.utc) if status == "accepted" else None,
+        accepted_at=datetime.now(UTC) if status == "accepted" else None,
     )
     s.add(new_plan)
     s.flush()  # populate new_plan.id
@@ -626,14 +693,16 @@ def _persist_plan_result(s, user_id: UUID, plan_date: date_cls,
         out = _field(turn, "output") or {}
         agent = _field(turn, "agent", "unknown")
         iteration = _field(turn, "iteration", i)
-        s.add(models.NegotiationTurn(
-            plan_id=new_plan.id,
-            iteration=iteration if iteration is not None else i,
-            agent=agent,
-            model="",  # populated by per-agent telemetry once wired
-            input_state={},
-            output=out if isinstance(out, dict) else {"raw": str(out)},
-        ))
+        s.add(
+            models.NegotiationTurn(
+                plan_id=new_plan.id,
+                iteration=iteration if iteration is not None else i,
+                agent=agent,
+                model="",  # populated by per-agent telemetry once wired
+                input_state={},
+                output=out if isinstance(out, dict) else {"raw": str(out)},
+            )
+        )
 
     return new_plan.id
 
@@ -662,8 +731,7 @@ def replan_fn(user_id: UUID) -> None:
             log.warning("replan_fn: user=%s not found", user_id)
             return
         if user.paused_until and user.paused_until >= plan_date:
-            log.info("replan_fn: user=%s paused through %s — skipping",
-                     user_id, user.paused_until)
+            log.info("replan_fn: user=%s paused through %s — skipping", user_id, user.paused_until)
             return
         try:
             inputs = _load_planner_inputs(s, user, plan_date)
@@ -691,8 +759,12 @@ def replan_fn(user_id: UUID) -> None:
 
     log.info(
         "replan_fn: user=%s date=%s status=%s plan_id=%s turns=%d flags=%s",
-        user_id, plan_date, result.get("status"), new_plan_id,
-        int(result.get("turn", 0)), result.get("timeout_flags") or [],
+        user_id,
+        plan_date,
+        result.get("status"),
+        new_plan_id,
+        int(result.get("turn", 0)),
+        result.get("timeout_flags") or [],
     )
 
 

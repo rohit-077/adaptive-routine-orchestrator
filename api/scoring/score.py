@@ -32,17 +32,17 @@ from . import severity as _sev
 @dataclass
 class RuleContribution:
     rule_id: str
-    tier: str           # hard | soft | preferences
+    tier: str  # hard | soft | preferences
     domain: str
-    raw_signal: float   # severity (hard/soft) or satisfaction (pref)
+    raw_signal: float  # severity (hard/soft) or satisfaction (pref)
     contribution: float  # signed: penalties negative, rewards positive
 
 
 @dataclass
 class ScoreResult:
-    total: float                            # sum of all contributions (signed)
-    penalty_total: float                    # sum of negative contributions
-    reward_total: float                     # sum of positive contributions
+    total: float  # sum of all contributions (signed)
+    penalty_total: float  # sum of negative contributions
+    reward_total: float  # sum of positive contributions
     by_domain: dict[str, float] = field(default_factory=dict)
     contributions: list[RuleContribution] = field(default_factory=list)
 
@@ -61,10 +61,7 @@ def _eval_rule(plan: Any, entry: dict[str, Any], state: Any) -> float:
     """Run rule's fn over plan + (each block, then None), return max signal."""
     tier = entry["tier"]
     fn_name = entry.get("severity_function") or entry.get("satisfaction_function")
-    fn = (
-        _sev.get_severity(fn_name) if tier in ("hard", "soft")
-        else _sev.get_satisfaction(fn_name)
-    )
+    fn = _sev.get_severity(fn_name) if tier in ("hard", "soft") else _sev.get_satisfaction(fn_name)
 
     signals = [fn(plan, None, state)]
     for b in getattr(plan, "blocks", []) or []:
@@ -117,9 +114,7 @@ def score_plan(
         else:  # preferences — reward; weight × sat × cat × diff (no dynamic per §1)
             contrib = float(entry["weight"]) * signal * cat * diff
 
-        contributions.append(
-            RuleContribution(rid, tier, domain, signal, contrib)
-        )
+        contributions.append(RuleContribution(rid, tier, domain, signal, contrib))
         by_domain[domain] = by_domain.get(domain, 0.0) + contrib
         if contrib < 0:
             penalty_total += contrib

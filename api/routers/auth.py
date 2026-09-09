@@ -15,7 +15,7 @@ reset, refresh tokens.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import bcrypt
@@ -38,6 +38,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
+
 
 class SignupIn(BaseModel):
     email: EmailStr
@@ -62,6 +63,7 @@ class AuthOut(BaseModel):
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _hash_password(plain: str) -> str:
     return bcrypt.hashpw(plain.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
@@ -74,7 +76,7 @@ def _verify_password(plain: str, hashed: str) -> bool:
 
 
 def _issue_token(user_id: UUID) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "jti": uuid4().hex,
@@ -92,6 +94,7 @@ def _normalize_email(email: str) -> str:
 # Routes
 # ---------------------------------------------------------------------------
 
+
 @router.post(
     "/signup",
     response_model=AuthOut,
@@ -101,9 +104,7 @@ def _normalize_email(email: str) -> str:
 @limiter.limit("5/hour")
 def signup(request: Request, payload: SignupIn, s: Session = Depends(db_session)) -> AuthOut:
     email = _normalize_email(payload.email)
-    existing = s.execute(
-        select(models.User).where(models.User.email == email)
-    ).scalar_one_or_none()
+    existing = s.execute(select(models.User).where(models.User.email == email)).scalar_one_or_none()
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -139,11 +140,14 @@ def signup(request: Request, payload: SignupIn, s: Session = Depends(db_session)
 @limiter.limit("5/minute")
 def login(request: Request, payload: LoginIn, s: Session = Depends(db_session)) -> AuthOut:
     email = _normalize_email(payload.email)
-    user = s.execute(
-        select(models.User).where(models.User.email == email)
-    ).scalar_one_or_none()
-    if user is None or not user.password_hash or not _verify_password(
-        payload.password, user.password_hash,
+    user = s.execute(select(models.User).where(models.User.email == email)).scalar_one_or_none()
+    if (
+        user is None
+        or not user.password_hash
+        or not _verify_password(
+            payload.password,
+            user.password_hash,
+        )
     ):
         # Generic message — don't leak which half was wrong.
         raise HTTPException(
@@ -173,7 +177,8 @@ def auth_me(
     user = s.get(models.User, user_id)
     if user is None:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="User not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found.",
         )
     # Re-issue NOT done here — keep /me cheap, let the client refresh on its own.
     return AuthOut(
@@ -204,7 +209,7 @@ def logout(authorization: str | None = Header(default=None)) -> None:
     exp = payload.get("exp")
     if not jti or not exp:
         return None
-    ttl = int(exp - datetime.now(timezone.utc).timestamp())
+    ttl = int(exp - datetime.now(UTC).timestamp())
     if ttl > 0:
         revoke_jti(jti, ttl)
     return None

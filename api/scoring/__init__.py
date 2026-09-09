@@ -92,24 +92,17 @@ def _validate() -> None:
             errors.append(f"{rid}: missing difficulty_scaling")
         elif scaling is False and rid not in allowlist:
             errors.append(
-                f"{rid}: difficulty_scaling=false but not in "
-                f"config.non_scaling_rules allowlist"
+                f"{rid}: difficulty_scaling=false but not in config.non_scaling_rules allowlist"
             )
         elif scaling is True and rid in allowlist:
-            errors.append(
-                f"{rid}: in non_scaling_rules allowlist but "
-                f"difficulty_scaling=true"
-            )
+            errors.append(f"{rid}: in non_scaling_rules allowlist but difficulty_scaling=true")
 
         if tier in ("hard", "soft"):
             fn = entry.get("severity_function")
             if not fn:
                 errors.append(f"{rid}: missing severity_function")
             elif fn not in sev_names:
-                errors.append(
-                    f"{rid}: severity_function {fn!r} not registered "
-                    f"in severity.py"
-                )
+                errors.append(f"{rid}: severity_function {fn!r} not registered in severity.py")
             base = entry.get("base_penalty")
             if base is None:
                 errors.append(f"{rid}: missing base_penalty")
@@ -122,10 +115,7 @@ def _validate() -> None:
             if not fn:
                 errors.append(f"{rid}: missing satisfaction_function")
             elif fn not in sat_names:
-                errors.append(
-                    f"{rid}: satisfaction_function {fn!r} not registered "
-                    f"in severity.py"
-                )
+                errors.append(f"{rid}: satisfaction_function {fn!r} not registered in severity.py")
             if entry.get("weight") is None:
                 errors.append(f"{rid}: missing weight")
 
@@ -143,10 +133,7 @@ def _validate() -> None:
         log.warning("scoring calibration: %s", w)
 
     if errors:
-        raise RuntimeError(
-            "scoring rules invalid; fix before boot:\n  - "
-            + "\n  - ".join(errors)
-        )
+        raise RuntimeError("scoring rules invalid; fix before boot:\n  - " + "\n  - ".join(errors))
 
 
 _validate()

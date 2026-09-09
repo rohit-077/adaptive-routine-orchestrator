@@ -16,7 +16,8 @@ from __future__ import annotations
 
 import logging
 import random
-from datetime import date as date_cls, timedelta
+from datetime import UTC, timedelta
+from datetime import date as date_cls
 from typing import Any, Literal
 from uuid import UUID
 
@@ -28,7 +29,8 @@ from sqlalchemy.orm import Session
 from ..db import models
 from ..rate_limit import limiter
 from ..seed import load_templates
-from ..services.redis_client import get_redis, key as redis_key
+from ..services.redis_client import get_redis
+from ..services.redis_client import key as redis_key
 from ._deps import current_user_id, db_session
 
 log = logging.getLogger(__name__)
@@ -67,8 +69,11 @@ def _check_negotiation_throttle(user_id: UUID) -> None:
 # against tip_log and skip trigger-gated tips.
 # ---------------------------------------------------------------------------
 
+
 def _pick_tip_of_the_day(
-    s: Session, user: models.User, today: date_cls,
+    s: Session,
+    user: models.User,
+    today: date_cls,
 ) -> dict[str, Any] | None:
     templates = load_templates()
     domains = list(user.domains or [])
@@ -90,8 +95,7 @@ def _pick_tip_of_the_day(
             models.TipLog.user_id == user.id,
         )
     ).all()
-    seen = {tip_id for tip_id, shown_on in rows
-            if shown_on and shown_on.toordinal() >= cutoff}
+    seen = {tip_id for tip_id, shown_on in rows if shown_on and shown_on.toordinal() >= cutoff}
 
     fresh = [(d, t) for d, t in pool if t.id not in seen]
     if not fresh:
@@ -105,6 +109,7 @@ def _pick_tip_of_the_day(
 # ---------------------------------------------------------------------------
 # GET /plans/today
 # ---------------------------------------------------------------------------
+
 
 class TodayOut(BaseModel):
     plan_id: str | None
@@ -151,17 +156,22 @@ def get_today(
     # only on Sunday's review. Read the most recent rollup row per domain.
     iso_year, iso_wk, _ = today.isocalendar()
     iso_week = f"{iso_year}-W{iso_wk:02d}"
-    rollup_rows = s.execute(
-        select(models.WeeklyPenaltyRollup).where(
-            models.WeeklyPenaltyRollup.user_id == user_id,
-            models.WeeklyPenaltyRollup.iso_week == iso_week,
+    rollup_rows = (
+        s.execute(
+            select(models.WeeklyPenaltyRollup).where(
+                models.WeeklyPenaltyRollup.user_id == user_id,
+                models.WeeklyPenaltyRollup.iso_week == iso_week,
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     weekly_pressure = {
         r.domain: {
             "streak": int(r.streak_violations),
             "extra_penalty": float(r.extra_penalty),
-        } for r in rollup_rows
+        }
+        for r in rollup_rows
     }
 
     return TodayOut(
@@ -177,7 +187,9 @@ def get_today(
                 "multipliers": dict(dyn.multipliers or {}),
                 "posture": dict(dyn.posture or {}),
                 "rationale": dict(dyn.rationale or {}),
-            } if dyn else None
+            }
+            if dyn
+            else None
         ),
         paused=paused,
         supersedes=str(plan.supersedes) if plan and plan.supersedes else None,
@@ -190,6 +202,7 @@ def get_today(
 # Surfaces a windowed list of the user's plans so the Debates tab can build
 # a history. Spec: api_contract.md §5.
 # ---------------------------------------------------------------------------
+
 
 class PlanSummary(BaseModel):
     plan_id: str
@@ -230,9 +243,7 @@ def list_plans(
 
     # Default: plans the user might want to inspect (committed + escalated).
     # Preview/discarded/superseded are noisy in a debates index.
-    statuses = (
-        [status_filter] if status_filter else ["accepted", "escalated", "superseded"]
-    )
+    statuses = [status_filter] if status_filter else ["accepted", "escalated", "superseded"]
 
     turn_count = (
         select(
@@ -275,6 +286,7 @@ def list_plans(
 # GET /plans/{plan_id}
 # ---------------------------------------------------------------------------
 
+
 @router.get("/{plan_id}", response_model=dict[str, Any])
 def get_plan(
     plan_id: UUID,
@@ -302,6 +314,7 @@ def get_plan(
 # GET /plans/{plan_id}/negotiation — Debates tab feed
 # ---------------------------------------------------------------------------
 
+
 @router.get("/{plan_id}/negotiation", response_model=dict[str, Any])
 def get_negotiation(
     plan_id: UUID,
@@ -311,11 +324,17 @@ def get_negotiation(
     plan = s.get(models.Plan, plan_id)
     if plan is None or plan.user_id != user_id:
         raise HTTPException(status_code=404, detail="Plan not found")
-    rows = s.execute(
-        select(models.NegotiationTurn).where(
-            models.NegotiationTurn.plan_id == plan_id,
-        ).order_by(models.NegotiationTurn.iteration, models.NegotiationTurn.created_at)
-    ).scalars().all()
+    rows = (
+        s.execute(
+            select(models.NegotiationTurn)
+            .where(
+                models.NegotiationTurn.plan_id == plan_id,
+            )
+            .order_by(models.NegotiationTurn.iteration, models.NegotiationTurn.created_at)
+        )
+        .scalars()
+        .all()
+    )
     return {
         "plan_id": str(plan_id),
         "turns": [
@@ -327,7 +346,8 @@ def get_negotiation(
                 "tokens_in": t.tokens_in,
                 "tokens_out": t.tokens_out,
                 "created_at": t.created_at.isoformat() if t.created_at else None,
-            } for t in rows
+            }
+            for t in rows
         ],
     }
 
@@ -335,6 +355,7 @@ def get_negotiation(
 # ---------------------------------------------------------------------------
 # POST /plans/generate — manual replan trigger
 # ---------------------------------------------------------------------------
+
 
 class GenerateIn(BaseModel):
     horizon: Literal["day"] = "day"  # MVP scope: per docs, week+ horizons later
@@ -365,16 +386,19 @@ def generate_plan(
     if user.paused_until and user.paused_until >= plan_date:
         raise HTTPException(
             status_code=409,
-            detail={"code": "PAUSED",
-                    "message": f"User is paused through {user.paused_until.isoformat()}."},
+            detail={
+                "code": "PAUSED",
+                "message": f"User is paused through {user.paused_until.isoformat()}.",
+            },
         )
 
     try:
         inputs = _load_planner_inputs(s, user, plan_date)
     except Exception as exc:  # noqa: BLE001
         log.exception("plans.generate: load inputs failed user=%s: %s", user_id, exc)
-        raise HTTPException(status_code=503,
-                            detail={"code": "PLANNER_UNAVAILABLE", "message": str(exc)})
+        raise HTTPException(
+            status_code=503, detail={"code": "PLANNER_UNAVAILABLE", "message": str(exc)}
+        ) from exc
 
     if payload.strategy_hint is not None:
         # Folded as a hint the planner can read alongside difficulty.
@@ -389,24 +413,29 @@ def generate_plan(
         result = run_negotiation(**inputs)
     except Exception as exc:  # noqa: BLE001
         log.exception("plans.generate: negotiation failed user=%s: %s", user_id, exc)
-        raise HTTPException(status_code=503,
-                            detail={"code": "PLANNER_UNAVAILABLE", "message": str(exc)})
+        raise HTTPException(
+            status_code=503, detail={"code": "PLANNER_UNAVAILABLE", "message": str(exc)}
+        ) from exc
 
     plan = result.get("plan")
     if plan is None:
-        raise HTTPException(status_code=503,
-                            detail={"code": "PLANNER_UNAVAILABLE",
-                                    "message": "Planner returned no plan."})
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "PLANNER_UNAVAILABLE", "message": "Planner returned no plan."},
+        )
 
     if payload.dry_run:
         return {
             "plan_id": None,
             "status": "preview",
             "plan_date": plan_date.isoformat(),
-            "blocks": [b.model_dump(mode="json") if hasattr(b, "model_dump") else b
-                       for b in plan.blocks],
-            "decisions": [d.model_dump(mode="json") if hasattr(d, "model_dump") else d
-                          for d in (plan.decisions or [])],
+            "blocks": [
+                b.model_dump(mode="json") if hasattr(b, "model_dump") else b for b in plan.blocks
+            ],
+            "decisions": [
+                d.model_dump(mode="json") if hasattr(d, "model_dump") else d
+                for d in (plan.decisions or [])
+            ],
             "iterations": int(result.get("turn", 0)),
             "timeout_flags": result.get("timeout_flags") or [],
         }
@@ -417,8 +446,9 @@ def generate_plan(
     except Exception as exc:  # noqa: BLE001
         s.rollback()
         log.exception("plans.generate: persist failed user=%s: %s", user_id, exc)
-        raise HTTPException(status_code=503,
-                            detail={"code": "PERSIST_FAILED", "message": str(exc)})
+        raise HTTPException(
+            status_code=503, detail={"code": "PERSIST_FAILED", "message": str(exc)}
+        ) from exc
 
     return {
         "plan_id": str(new_plan_id) if new_plan_id else None,
@@ -433,6 +463,7 @@ def generate_plan(
 # POST /plans/{plan_id}/modify — user-initiated re-negotiation on a block
 # ---------------------------------------------------------------------------
 
+
 class ModifyIn(BaseModel):
     block_id: str
     reason_hint: str | None = None
@@ -440,8 +471,7 @@ class ModifyIn(BaseModel):
 
 
 def _serialise_blocks(plan) -> list[dict[str, Any]]:
-    return [b.model_dump(mode="json") if hasattr(b, "model_dump") else b
-            for b in plan.blocks]
+    return [b.model_dump(mode="json") if hasattr(b, "model_dump") else b for b in plan.blocks]
 
 
 @router.post("/{plan_id}/modify", response_model=dict[str, Any])
@@ -464,8 +494,10 @@ def modify_plan(
     if plan.status not in ("accepted", "preview"):
         raise HTTPException(
             status_code=409,
-            detail={"code": "PLAN_SUPERSEDED",
-                    "message": f"Cannot modify plan in status={plan.status}"},
+            detail={
+                "code": "PLAN_SUPERSEDED",
+                "message": f"Cannot modify plan in status={plan.status}",
+            },
         )
 
     user = s.get(models.User, user_id)
@@ -484,8 +516,9 @@ def modify_plan(
         inputs = _load_planner_inputs(s, user, plan.plan_date)
     except Exception as exc:  # noqa: BLE001
         log.exception("plans.modify: load inputs failed: %s", exc)
-        raise HTTPException(status_code=503,
-                            detail={"code": "PLANNER_UNAVAILABLE", "message": str(exc)})
+        raise HTTPException(
+            status_code=503, detail={"code": "PLANNER_UNAVAILABLE", "message": str(exc)}
+        ) from exc
     inputs["user_note"] = note
     inputs.pop("prior_plan", None)
     inputs.pop("strategy_hint", None)
@@ -494,14 +527,16 @@ def modify_plan(
         result = run_negotiation(**inputs)
     except Exception as exc:  # noqa: BLE001
         log.exception("plans.modify: negotiation failed: %s", exc)
-        raise HTTPException(status_code=503,
-                            detail={"code": "PLANNER_UNAVAILABLE", "message": str(exc)})
+        raise HTTPException(
+            status_code=503, detail={"code": "PLANNER_UNAVAILABLE", "message": str(exc)}
+        ) from exc
 
     new_plan = result.get("plan")
     if new_plan is None:
-        raise HTTPException(status_code=503,
-                            detail={"code": "PLANNER_UNAVAILABLE",
-                                    "message": "Planner returned no plan."})
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "PLANNER_UNAVAILABLE", "message": "Planner returned no plan."},
+        )
 
     # Persist as a preview row linked back to the original via supersedes — that
     # gives /accept a stable handle for `alternative_index` (ordering is
@@ -512,10 +547,13 @@ def modify_plan(
         user_id=user_id,
         plan_date=plan.plan_date,
         status="preview",
-        blocks=[b.model_dump(mode="json") if hasattr(b, "model_dump") else b
-                for b in new_plan.blocks],
-        decisions=[d.model_dump(mode="json") if hasattr(d, "model_dump") else d
-                   for d in (new_plan.decisions or [])],
+        blocks=[
+            b.model_dump(mode="json") if hasattr(b, "model_dump") else b for b in new_plan.blocks
+        ],
+        decisions=[
+            d.model_dump(mode="json") if hasattr(d, "model_dump") else d
+            for d in (new_plan.decisions or [])
+        ],
         iterations=int(result.get("turn", 0)),
         plan_version=snapshot.get("plan_version") or plan.plan_version,
         scoring=snapshot or None,
@@ -543,8 +581,8 @@ def modify_plan(
         "alternatives": [alt],
         "message": (
             "One alternative ready — call /plans/{plan_id}/accept with alternative_index=0."
-            if outcome == "alternatives" else
-            "Negotiator escalated; pick an option from `alternatives` to commit."
+            if outcome == "alternatives"
+            else "Negotiator escalated; pick an option from `alternatives` to commit."
         ),
     }
 
@@ -555,8 +593,10 @@ def _tradeoff_blurb(original, preview) -> str:
     if len(o_blocks) != len(p_blocks):
         return f"Block count: {len(o_blocks)} → {len(p_blocks)}"
     moved = sum(
-        1 for a, b in zip(o_blocks, p_blocks)
-        if isinstance(a, dict) and isinstance(b, dict)
+        1
+        for a, b in zip(o_blocks, p_blocks, strict=True)
+        if isinstance(a, dict)
+        and isinstance(b, dict)
         and (a.get("start") != b.get("start") or a.get("end") != b.get("end"))
     )
     return f"{moved} block(s) re-timed" if moved else "Plan re-validated; no time changes"
@@ -566,19 +606,21 @@ def _tradeoff_blurb(original, preview) -> str:
 # POST /plans/{plan_id}/accept — promote a preview alternative to accepted
 # ---------------------------------------------------------------------------
 
+
 class AcceptIn(BaseModel):
     alternative_index: int = Field(ge=0, le=20)
 
 
-@router.post("/{plan_id}/accept", response_model=dict[str, Any],
-             status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{plan_id}/accept", response_model=dict[str, Any], status_code=status.HTTP_201_CREATED
+)
 def accept_alternative(
     plan_id: UUID,
     payload: AcceptIn,
     user_id: UUID = Depends(current_user_id),
     s: Session = Depends(db_session),
 ) -> dict[str, Any]:
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     plan = s.get(models.Plan, plan_id)
     if plan is None or plan.user_id != user_id:
@@ -589,13 +631,17 @@ def accept_alternative(
     # currently-accepted plan for the same date — including the parent it
     # supersedes — so /today returns this one.
     if plan.status == "preview":
-        prior_accepted = s.execute(
-            select(models.Plan).where(
-                models.Plan.user_id == user_id,
-                models.Plan.plan_date == plan.plan_date,
-                models.Plan.status == "accepted",
+        prior_accepted = (
+            s.execute(
+                select(models.Plan).where(
+                    models.Plan.user_id == user_id,
+                    models.Plan.plan_date == plan.plan_date,
+                    models.Plan.status == "accepted",
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         for p in prior_accepted:
             p.status = "superseded"
         # Demote must hit the DB before the new accept — partial unique index
@@ -603,18 +649,22 @@ def accept_alternative(
         s.flush()
         # Discard sibling previews under the same parent so they don't linger.
         if plan.supersedes is not None:
-            siblings = s.execute(
-                select(models.Plan).where(
-                    models.Plan.user_id == user_id,
-                    models.Plan.supersedes == plan.supersedes,
-                    models.Plan.status == "preview",
-                    models.Plan.id != plan.id,
+            siblings = (
+                s.execute(
+                    select(models.Plan).where(
+                        models.Plan.user_id == user_id,
+                        models.Plan.supersedes == plan.supersedes,
+                        models.Plan.status == "preview",
+                        models.Plan.id != plan.id,
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             for sib in siblings:
                 sib.status = "discarded"
         plan.status = "accepted"
-        plan.accepted_at = datetime.now(timezone.utc)
+        plan.accepted_at = datetime.now(UTC)
         s.commit()
         s.refresh(plan)
         return {
@@ -627,13 +677,19 @@ def accept_alternative(
             "supersedes": str(plan.supersedes) if plan.supersedes else None,
         }
 
-    previews = s.execute(
-        select(models.Plan).where(
-            models.Plan.user_id == user_id,
-            models.Plan.supersedes == plan_id,
-            models.Plan.status == "preview",
-        ).order_by(models.Plan.created_at)
-    ).scalars().all()
+    previews = (
+        s.execute(
+            select(models.Plan)
+            .where(
+                models.Plan.user_id == user_id,
+                models.Plan.supersedes == plan_id,
+                models.Plan.status == "preview",
+            )
+            .order_by(models.Plan.created_at)
+        )
+        .scalars()
+        .all()
+    )
     if not previews:
         raise HTTPException(status_code=404, detail="No alternatives to accept")
     if payload.alternative_index >= len(previews):
@@ -645,19 +701,23 @@ def accept_alternative(
     chosen = previews[payload.alternative_index]
 
     # Demote any other accepted plan for the same date.
-    prior_accepted = s.execute(
-        select(models.Plan).where(
-            models.Plan.user_id == user_id,
-            models.Plan.plan_date == chosen.plan_date,
-            models.Plan.status == "accepted",
+    prior_accepted = (
+        s.execute(
+            select(models.Plan).where(
+                models.Plan.user_id == user_id,
+                models.Plan.plan_date == chosen.plan_date,
+                models.Plan.status == "accepted",
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     for p in prior_accepted:
         p.status = "superseded"
     s.flush()  # ensure demote lands before the unique index sees the new accept
 
     chosen.status = "accepted"
-    chosen.accepted_at = datetime.now(timezone.utc)
+    chosen.accepted_at = datetime.now(UTC)
 
     # Discard sibling preview alternatives — they were never picked.
     for p in previews:

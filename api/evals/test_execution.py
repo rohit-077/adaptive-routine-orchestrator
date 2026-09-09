@@ -10,23 +10,27 @@ LLM-coupled enum-match tests require Groq.
 
 from __future__ import annotations
 
-import pytest
-
 from api.agents.execution import (
-    interpret_partial, pick_nudge, pick_tip_of_the_day, route_modify,
+    interpret_partial,
+    pick_nudge,
+    pick_tip_of_the_day,
+    route_modify,
 )
 from api.evals.conftest import requires_groq
 from api.schemas import ExecutionAction
-
 
 # ---------------------------------------------------------------------------
 # Deterministic — fallbacks
 # ---------------------------------------------------------------------------
 
+
 def test_pick_nudge_returns_neutral_for_week_1_user():
     """No patterns → return neutral fallback without calling the LLM."""
-    out = pick_nudge(block={"kind": "exercise"}, patterns=None,
-                    template_bank=["Five-minute warm-up gets you started."])
+    out = pick_nudge(
+        block={"kind": "exercise"},
+        patterns=None,
+        template_bank=["Five-minute warm-up gets you started."],
+    )
     assert isinstance(out, ExecutionAction)
     assert out.kind == "nudge_copy"
     assert out.payload["text"] == "Five-minute warm-up gets you started."
@@ -54,6 +58,7 @@ def test_pick_tip_of_the_day_noops_on_empty_pool():
 
 def test_interpret_partial_noops_without_groq(monkeypatch):
     from api.agents import execution as ex
+
     monkeypatch.setattr(ex, "_llm_client", lambda: None)
     out = interpret_partial(block={"kind": "exercise"}, user_note="lost time to a meeting")
     assert out.kind == "noop"
@@ -61,9 +66,9 @@ def test_interpret_partial_noops_without_groq(monkeypatch):
 
 def test_route_modify_noops_without_groq(monkeypatch):
     from api.agents import execution as ex
+
     monkeypatch.setattr(ex, "_llm_client", lambda: None)
-    out = route_modify(block={"kind": "exercise"}, patterns=[],
-                      breaks_hard_constraint=True)
+    out = route_modify(block={"kind": "exercise"}, patterns=[], breaks_hard_constraint=True)
     assert out.kind == "noop"
 
 
@@ -71,12 +76,12 @@ def test_route_modify_noops_without_groq(monkeypatch):
 # LLM-coupled — exact enum on `kind`
 # ---------------------------------------------------------------------------
 
+
 @requires_groq
 def test_route_modify_kind_with_groq():
     out = route_modify(
         block={"kind": "exercise", "start": "22:00", "end": "23:00"},
-        patterns=[{"id": "p7", "text": "skips workouts after 20:00",
-                   "confidence": 0.82}],
+        patterns=[{"id": "p7", "text": "skips workouts after 20:00", "confidence": 0.82}],
         breaks_hard_constraint=False,
     )
     assert out.kind in ("modify_route", "noop")

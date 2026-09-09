@@ -22,12 +22,16 @@ depends_on = None
 def upgrade() -> None:
     op.drop_constraint("ck_checkins_mood", "checkins", type_="check")
     op.create_check_constraint(
-        "ck_checkins_mood", "checkins", "mood BETWEEN 1 AND 5",
+        "ck_checkins_mood",
+        "checkins",
+        "mood BETWEEN 1 AND 5",
     )
 
 
 def downgrade() -> None:
     op.drop_constraint("ck_checkins_mood", "checkins", type_="check")
     op.create_check_constraint(
-        "ck_checkins_mood", "checkins", "mood BETWEEN 1 AND 4",
+        "ck_checkins_mood",
+        "checkins",
+        "mood BETWEEN 1 AND 4",
     )

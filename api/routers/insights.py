@@ -14,7 +14,7 @@ import logging
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
@@ -48,8 +48,12 @@ class PatternOut(BaseModel):
 
 def _serialise_insight(i: models.Insight) -> InsightOut:
     return InsightOut(
-        id=str(i.id), body=i.body, suggestion=i.suggestion, domain=i.domain,
-        confidence=float(i.confidence), active=bool(i.active),
+        id=str(i.id),
+        body=i.body,
+        suggestion=i.suggestion,
+        domain=i.domain,
+        confidence=float(i.confidence),
+        active=bool(i.active),
         created_at=i.created_at.isoformat() if i.created_at else None,
         expires_at=i.expires_at.isoformat() if i.expires_at else None,
     )
@@ -61,10 +65,13 @@ def get_latest_insight(
     s: Session = Depends(db_session),
 ) -> InsightOut | None:
     row = s.execute(
-        select(models.Insight).where(
+        select(models.Insight)
+        .where(
             models.Insight.user_id == user_id,
             models.Insight.active.is_(True),
-        ).order_by(desc(models.Insight.created_at)).limit(1)
+        )
+        .order_by(desc(models.Insight.created_at))
+        .limit(1)
     ).scalar_one_or_none()
     return _serialise_insight(row) if row else None
 
@@ -75,12 +82,19 @@ def list_insights(
     user_id: UUID = Depends(current_user_id),
     s: Session = Depends(db_session),
 ) -> dict[str, Any]:
-    rows = s.execute(
-        select(models.Insight).where(
-            models.Insight.user_id == user_id,
-            models.Insight.active.is_(True),
-        ).order_by(desc(models.Insight.created_at)).limit(limit)
-    ).scalars().all()
+    rows = (
+        s.execute(
+            select(models.Insight)
+            .where(
+                models.Insight.user_id == user_id,
+                models.Insight.active.is_(True),
+            )
+            .order_by(desc(models.Insight.created_at))
+            .limit(limit)
+        )
+        .scalars()
+        .all()
+    )
     return {"items": [_serialise_insight(i) for i in rows]}
 
 
@@ -102,10 +116,13 @@ def list_patterns(
     cold_start = len(rows) == 0
     items = [
         PatternOut(
-            id=str(p.id), domain=p.domain, body=p.body,
+            id=str(p.id),
+            domain=p.domain,
+            body=p.body,
             weight=float(p.weight),
             created_at=p.created_at.isoformat() if p.created_at else None,
-        ) for p in rows
+        )
+        for p in rows
     ]
     return {"items": items, "cold_start": cold_start}
 

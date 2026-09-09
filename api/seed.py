@@ -48,6 +48,7 @@ EXPECTED_DOMAINS = {"fitness", "diet", "learning", "sleep", "career", "mental"}
 # (those carry `tier`/`disabled` post-merge fields the YAML doesn't). Strict
 # mode catches typos like `text:` vs `txt:` at boot rather than at request time.
 
+
 class _TemplateRuleEnforcement(BaseModel):
     kind: Literal["time_window", "spacing", "forbid_kind", "forbid_tag", "custom"]
     spec: dict[str, Any] | None = None
@@ -108,6 +109,7 @@ class _TemplatePlannerHints(BaseModel):
 
 class DomainTemplate(BaseModel):
     """Strict shape for `api/domains/<id>.yaml`. Mirrors §0 schema."""
+
     model_config = {"extra": "forbid"}
     id: Literal["fitness", "diet", "learning", "sleep", "career", "mental"]
     label: str
@@ -143,9 +145,7 @@ def load_templates(path: Path = DOMAINS_DIR) -> dict[str, DomainTemplate]:
             errors.append(f"{yaml_file.name}:\n{exc}")
             continue
         if tmpl.id != yaml_file.stem:
-            errors.append(
-                f"{yaml_file.name}: id={tmpl.id!r} doesn't match filename"
-            )
+            errors.append(f"{yaml_file.name}: id={tmpl.id!r} doesn't match filename")
             continue
         out[tmpl.id] = tmpl
 
@@ -208,7 +208,8 @@ def seed_patterns(templates: dict[str, DomainTemplate]) -> int:
 
     log.info(
         "seed: wrote %d new pattern rows to Postgres; %d mirrored to Pinecone",
-        written, pinecone_ok,
+        written,
+        pinecone_ok,
     )
     return written
 

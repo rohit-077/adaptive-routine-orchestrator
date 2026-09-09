@@ -16,7 +16,6 @@ deterministic-only path. Mode C wiring lives in api/agents/reflection/.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterable
 
 from . import CONFIG, DYNAMIC_CLAMP, LLM_ADJUST_RANGE
 
@@ -26,21 +25,22 @@ DOMAINS = ("fitness", "diet", "learning", "sleep", "career", "mental")
 @dataclass
 class DynamicStateSignal:
     """Deterministic inputs for rules_base. All optional — missing = no delta."""
+
     nightly_sleep_hours_last_7: list[float] = field(default_factory=list)
-    yesterday_mood: int | None = None         # 1–5
-    yesterday_stress: int | None = None       # 1–5
-    yesterday_soreness: int | None = None     # 1–5
-    yesterday_energy: int | None = None       # 1–5
-    adherence_7d: dict[str, float] = field(default_factory=dict)   # domain → 0..1
-    streak_days: dict[str, int] = field(default_factory=dict)      # domain → days
+    yesterday_mood: int | None = None  # 1–5
+    yesterday_stress: int | None = None  # 1–5
+    yesterday_soreness: int | None = None  # 1–5
+    yesterday_energy: int | None = None  # 1–5
+    adherence_7d: dict[str, float] = field(default_factory=dict)  # domain → 0..1
+    streak_days: dict[str, int] = field(default_factory=dict)  # domain → days
 
 
 @dataclass
 class DynamicStateResult:
-    multipliers: dict[str, float]               # domain → final clamped value
-    rules_fired: list[str]                      # which deterministic rules matched
-    deterministic_deltas: dict[str, float]      # pre-LLM, pre-clamp per-domain sum
-    llm_deltas: dict[str, float]                # LLM-applied per-domain deltas (clamped)
+    multipliers: dict[str, float]  # domain → final clamped value
+    rules_fired: list[str]  # which deterministic rules matched
+    deterministic_deltas: dict[str, float]  # pre-LLM, pre-clamp per-domain sum
+    llm_deltas: dict[str, float]  # LLM-applied per-domain deltas (clamped)
 
 
 def _sleep_debt_3of7(s: DynamicStateSignal) -> bool:

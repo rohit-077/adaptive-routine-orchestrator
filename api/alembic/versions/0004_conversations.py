@@ -25,49 +25,76 @@ depends_on = None
 def upgrade() -> None:
     op.create_table(
         "conversations",
-        sa.Column("id", UUID(as_uuid=True), primary_key=True,
-                  server_default=sa.text("gen_random_uuid()")),
-        sa.Column("user_id", UUID(as_uuid=True),
-                  sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("plan_id", UUID(as_uuid=True),
-                  sa.ForeignKey("plans.id", ondelete="SET NULL"), nullable=True),
+        sa.Column(
+            "id", UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")
+        ),
+        sa.Column(
+            "user_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "plan_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("plans.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("title", sa.Text(), nullable=True),
         sa.Column("summary", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False,
-                  server_default=sa.text("now()")),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False,
-                  server_default=sa.text("now()")),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("now()"),
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("now()"),
+        ),
         sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True),
     )
-    op.create_index("idx_conversations_user_updated", "conversations",
-                    ["user_id", sa.text("updated_at DESC")])
+    op.create_index(
+        "idx_conversations_user_updated", "conversations", ["user_id", sa.text("updated_at DESC")]
+    )
 
     op.create_table(
         "conversation_turns",
-        sa.Column("id", UUID(as_uuid=True), primary_key=True,
-                  server_default=sa.text("gen_random_uuid()")),
-        sa.Column("conversation_id", UUID(as_uuid=True),
-                  sa.ForeignKey("conversations.id", ondelete="CASCADE"),
-                  nullable=False),
+        sa.Column(
+            "id", UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")
+        ),
+        sa.Column(
+            "conversation_id",
+            UUID(as_uuid=True),
+            sa.ForeignKey("conversations.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("role", sa.Text(), nullable=False),  # user | assistant | tool
         sa.Column("content", sa.Text(), nullable=False, server_default=""),
         sa.Column("tool_call", JSONB, nullable=True),
         sa.Column("tool_result", JSONB, nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False,
-                  server_default=sa.text("now()")),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("now()"),
+        ),
         sa.CheckConstraint(
             "role IN ('user','assistant','tool','system')",
             name="ck_conversation_turns_role",
         ),
     )
-    op.create_index("idx_conversation_turns_conv_created",
-                    "conversation_turns",
-                    ["conversation_id", "created_at"])
+    op.create_index(
+        "idx_conversation_turns_conv_created",
+        "conversation_turns",
+        ["conversation_id", "created_at"],
+    )
 
 
 def downgrade() -> None:
-    op.drop_index("idx_conversation_turns_conv_created",
-                  table_name="conversation_turns")
+    op.drop_index("idx_conversation_turns_conv_created", table_name="conversation_turns")
     op.drop_table("conversation_turns")
     op.drop_index("idx_conversations_user_updated", table_name="conversations")
     op.drop_table("conversations")

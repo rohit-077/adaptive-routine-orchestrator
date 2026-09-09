@@ -25,9 +25,10 @@ Redis short-term memory is a separate facade; this module is Pinecone only.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
-from typing import Any, Iterable
+from datetime import date, datetime
+from typing import Any
 from uuid import UUID
 
 from ..config import settings
@@ -41,6 +42,7 @@ SEED_NAMESPACE = "seed"
 # ---------------------------------------------------------------------------
 # Seed-pattern decay (domain_templates.md §8 / agent_prompts.md §3 Mode A)
 # ---------------------------------------------------------------------------
+
 
 def seed_weight(onboarded_at: date | datetime, today: date | None = None) -> float:
     """Decay curve for seed patterns relative to onboarding date.
@@ -141,6 +143,7 @@ def _namespace(user_id: UUID) -> str:
 # Public API — upsert
 # ---------------------------------------------------------------------------
 
+
 def upsert_pattern(
     *,
     pattern_id: UUID,
@@ -229,11 +232,13 @@ def delete_pattern(*, pattern_id: UUID, user_id: UUID) -> bool:
 # Public API — Mode A retrieval
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class PatternHit:
     """One retrieval result. `final_score = cosine * weight`."""
+
     id: str
-    score: float            # final score (cosine × weight)
+    score: float  # final score (cosine × weight)
     cosine: float
     weight: float
     domain: str
@@ -294,25 +299,27 @@ def query_patterns(
     # User-derived patterns
     hits.extend(
         _query_namespace(
-            idx, qvec, namespace=_namespace(user_id),
-            filter_=base_filter, top_k=top_k,
+            idx,
+            qvec,
+            namespace=_namespace(user_id),
+            filter_=base_filter,
+            top_k=top_k,
         )
     )
 
     # Seed patterns — only if onboarded < 30d (decayed weight=0 rows already
     # filtered, but we also short-circuit the network call when irrelevant).
     if include_seed and user_id != SEED_USER_ID:
-        seed_w = (
-            seed_weight(onboarded_at, today=today)
-            if onboarded_at is not None
-            else 1.0
-        )
+        seed_w = seed_weight(onboarded_at, today=today) if onboarded_at is not None else 1.0
         if seed_w > 0:
             seed_filter = {**base_filter, "weight": {"$gt": 0.0}}
             hits.extend(
                 _query_namespace(
-                    idx, qvec, namespace=SEED_NAMESPACE,
-                    filter_=seed_filter, top_k=top_k,
+                    idx,
+                    qvec,
+                    namespace=SEED_NAMESPACE,
+                    filter_=seed_filter,
+                    top_k=top_k,
                 )
             )
 
@@ -363,6 +370,7 @@ def _query_namespace(
 # ---------------------------------------------------------------------------
 # Bulk seed loader (used by api/seed.py at boot)
 # ---------------------------------------------------------------------------
+
 
 def upsert_seeds(rows: Iterable[dict[str, Any]]) -> int:
     """Bulk upsert seed patterns. Each row must carry id, domain, body.

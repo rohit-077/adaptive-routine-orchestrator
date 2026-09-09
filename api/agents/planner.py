@@ -71,8 +71,11 @@ def _llm_client():
     }
 
     if provider == "azure":
-        if not (settings.azure_openai_api_key and settings.azure_openai_endpoint
-                and settings.azure_openai_deployment):
+        if not (
+            settings.azure_openai_api_key
+            and settings.azure_openai_endpoint
+            and settings.azure_openai_deployment
+        ):
             log.warning("Azure Planner unconfigured (key/endpoint/deployment)")
             return None
         try:
@@ -109,27 +112,31 @@ def _llm_client():
 @llm_retry
 def _invoke_json(client, user_msg: str) -> Any:
     from langchain_core.messages import HumanMessage, SystemMessage
+
     from ..services import observability as obs
 
     provider = (settings.planner_provider or "azure").lower()
-    model = (settings.azure_openai_deployment if provider == "azure"
-             else settings.openai_planner_model)
+    model = (
+        settings.azure_openai_deployment if provider == "azure" else settings.openai_planner_model
+    )
     with obs.generation(
         "planner.invoke",
         model=str(model),
         input={"system": _SYS_PROMPT[:200], "user_chars": len(user_msg)},
         metadata={"provider": provider, "agent": "planner"},
     ) as gen:
-        resp = client.invoke(
-            [SystemMessage(content=_SYS_PROMPT), HumanMessage(content=user_msg)]
-        )
+        resp = client.invoke([SystemMessage(content=_SYS_PROMPT), HumanMessage(content=user_msg)])
         usage = getattr(resp, "usage_metadata", None) or {}
         if usage:
-            gen.update(metadata={"usage": {
-                "input": usage.get("input_tokens"),
-                "output": usage.get("output_tokens"),
-                "total": usage.get("total_tokens"),
-            }})
+            gen.update(
+                metadata={
+                    "usage": {
+                        "input": usage.get("input_tokens"),
+                        "output": usage.get("output_tokens"),
+                        "total": usage.get("total_tokens"),
+                    }
+                }
+            )
         gen.update(output={"chars": len(resp.content or "")})
         return json.loads(resp.content)
 
@@ -186,10 +193,7 @@ def propose_plan(
             }
         ],
         "unplaced": [{"kind": "exercise", "reason": "no slot left"}],
-        "soft_violations": [
-            {"rule_id": "sleep_winddown_block", "block_index": 0,
-             "severity": 0.4}
-        ],
+        "soft_violations": [{"rule_id": "sleep_winddown_block", "block_index": 0, "severity": 0.4}],
     }
     msg = (
         "Please produce a plan for the requested date. Reply with a JSON "
@@ -235,9 +239,7 @@ def propose_plan(
     )
     extras = {
         "unplaced": data.get("unplaced", []) if isinstance(data, dict) else [],
-        "soft_violations": (
-            data.get("soft_violations", []) if isinstance(data, dict) else []
-        ),
+        "soft_violations": (data.get("soft_violations", []) if isinstance(data, dict) else []),
         "raw": data,
     }
     return plan, extras

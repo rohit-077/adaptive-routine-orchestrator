@@ -12,27 +12,27 @@ from __future__ import annotations
 
 from datetime import date
 
-import pytest
-
 from api.evals.conftest import requires_planner
-
 
 # ---------------------------------------------------------------------------
 # Deterministic — input handling
 # ---------------------------------------------------------------------------
 
+
 def test_planner_module_imports():
     """Module imports cleanly; LLM client may be None when no key is set."""
-    from api.agents.planner import propose_plan, _llm_client  # noqa: F401
+    from api.agents.planner import _llm_client, propose_plan  # noqa: F401
 
 
 # ---------------------------------------------------------------------------
 # LLM-coupled — schema invariants over the proposed plan
 # ---------------------------------------------------------------------------
 
+
 @requires_planner
 def test_planner_proposes_valid_plan(user_profile, goal_fitness, constraint_sleep):
     from api.agents.planner import propose_plan
+
     plan, extras = propose_plan(
         user_profile=user_profile,
         goals=[goal_fitness],
@@ -56,6 +56,7 @@ def test_planner_proposes_valid_plan(user_profile, goal_fitness, constraint_slee
 def test_planner_handles_empty_calendar(user_profile, goal_learning, constraint_sleep):
     """No calendar events → planner still produces a usable plan."""
     from api.agents.planner import propose_plan
+
     plan, _ = propose_plan(
         user_profile=user_profile,
         goals=[goal_learning],

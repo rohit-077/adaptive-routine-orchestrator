@@ -42,10 +42,10 @@ from . import (
 )
 from .score import ScoreResult, score_plan
 
-
 # ---------------------------------------------------------------------------
 # plan_version hash (scoring_system.md §10)
 # ---------------------------------------------------------------------------
+
 
 def compute_plan_version(
     *,
@@ -119,6 +119,7 @@ def compute_max_possible_penalty(
 # Snapshot builder
 # ---------------------------------------------------------------------------
 
+
 def build_scoring_snapshot(
     *,
     plan: Any,
@@ -136,7 +137,8 @@ def build_scoring_snapshot(
     on the boundary; SQLAlchemy's JSONB column accepts a dict directly.
     """
     result: ScoreResult = score_plan(
-        plan, state,
+        plan,
+        state,
         difficulty=difficulty_snapshot,
         dynamic_state=dynamic_state,
     )
@@ -160,12 +162,8 @@ def build_scoring_snapshot(
     else:
         adherence_pct = 1.0
 
-    hard_violations = sum(
-        1 for c in result.contributions if c.tier == "hard" and c.raw_signal > 0
-    )
-    soft_violations = sum(
-        1 for c in result.contributions if c.tier == "soft" and c.raw_signal > 0
-    )
+    hard_violations = sum(1 for c in result.contributions if c.tier == "hard" and c.raw_signal > 0)
+    soft_violations = sum(1 for c in result.contributions if c.tier == "soft" and c.raw_signal > 0)
 
     breakdown: list[dict[str, Any]] = []
     for c in result.contributions:
@@ -182,7 +180,9 @@ def build_scoring_snapshot(
                 "base_penalty": float(entry["base_penalty"]),
                 "category_multiplier": CATEGORY_MULTIPLIER.get(domain, 1.0),
                 "difficulty_multiplier": _difficulty_mult(
-                    domain, c.rule_id, difficulty_snapshot,
+                    domain,
+                    c.rule_id,
+                    difficulty_snapshot,
                 ),
                 "dynamic_state_multiplier": dynamic_state.get(domain, 1.0),
                 "penalty": -c.contribution,  # store positive-cost form

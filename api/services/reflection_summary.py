@@ -56,8 +56,11 @@ def _client():
         from langchain_openai import AzureChatOpenAI
     except ImportError:
         return None
-    if (settings.azure_openai_mini_api_key and settings.azure_openai_mini_endpoint
-            and settings.azure_openai_mini_deployment):
+    if (
+        settings.azure_openai_mini_api_key
+        and settings.azure_openai_mini_endpoint
+        and settings.azure_openai_mini_deployment
+    ):
         return AzureChatOpenAI(
             azure_endpoint=settings.azure_openai_mini_endpoint,
             azure_deployment=settings.azure_openai_mini_deployment,
@@ -67,8 +70,11 @@ def _client():
             max_tokens=1200,
             model_kwargs={"response_format": {"type": "json_object"}},
         )
-    if (settings.azure_openai_api_key and settings.azure_openai_endpoint
-            and settings.azure_openai_deployment):
+    if (
+        settings.azure_openai_api_key
+        and settings.azure_openai_endpoint
+        and settings.azure_openai_deployment
+    ):
         return AzureChatOpenAI(
             azure_endpoint=settings.azure_openai_endpoint,
             azure_deployment=settings.azure_openai_deployment,
@@ -111,7 +117,9 @@ def _fallback(per_block_inputs: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "per_block": out_blocks,
         "overall": {
-            "motivation": "Showing up to reflect is the work. Patterns only emerge from days like this.",
+            "motivation": (
+                "Showing up to reflect is the work. Patterns only emerge from days like this."
+            ),
             "top_suggestions": [
                 "Protect tomorrow's first hour for your highest-priority task.",
                 "Note the one tag that showed up most across blocks — that's your lever.",
@@ -139,9 +147,11 @@ def summarise(
 
     schema = {
         "per_block": [
-            {"block_id": "<id from input>",
-             "why": "<one sentence, cites the user's reasons>",
-             "suggestion": "<one sentence, actionable, future-facing>"}
+            {
+                "block_id": "<id from input>",
+                "why": "<one sentence, cites the user's reasons>",
+                "suggestion": "<one sentence, actionable, future-facing>",
+            }
         ],
         "overall": {
             "motivation": "<2-3 sentence supportive note, no platitudes>",
@@ -171,6 +181,7 @@ def summarise(
     )
     try:
         from langchain_core.messages import HumanMessage, SystemMessage
+
         resp = client.invoke([SystemMessage(content=_SYS_PROMPT), HumanMessage(content=msg)])
         data = json.loads(resp.content or "{}")
         # Light validation: every input block must appear in output, in order.
@@ -178,11 +189,13 @@ def summarise(
         seen_ids = {b.get("block_id") for b in out_blocks}
         for b in per_block_inputs:
             if b["block_id"] not in seen_ids:
-                out_blocks.append({
-                    "block_id": b["block_id"],
-                    "why": "Logged.",
-                    "suggestion": "Carry the lesson into tomorrow.",
-                })
+                out_blocks.append(
+                    {
+                        "block_id": b["block_id"],
+                        "why": "Logged.",
+                        "suggestion": "Carry the lesson into tomorrow.",
+                    }
+                )
         return {
             "per_block": out_blocks,
             "overall": data.get("overall") or _fallback(per_block_inputs)["overall"],
