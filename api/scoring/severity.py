@@ -15,9 +15,13 @@ Conventions:
   - All functions take (plan, block, state) — block may be None for
     plan-level rules (e.g. weekly_sessions). state carries user metrics,
     check-ins, and rolling rollups.
-  - MVP stubs return 0.0 ("not violated") so the scoring pipeline runs
-    end-to-end before each rule's logic lands. Replace per-rule with the
-    real check; tests live in api/evals/scoring/.
+  - Every rule below now reads real data — `state` is built by
+    `services.severity_state.build_severity_signal` and threaded through
+    `_load_planner_inputs`, not left as `None`. A few fields
+    (diet macros, step count, home-cooked ratio) still have no data source
+    anywhere in ARO — no nutrition or fitness-tracker integration exists —
+    so those functions stay advisory-zero until that's built; that's a new
+    feature, not a bug. Tests live in api/evals/scoring/.
 """
 
 from __future__ import annotations
@@ -219,7 +223,18 @@ def _sleep_min(plan, block, state) -> float:
 
 @severity("variance_breach_sleep_start")
 def _sleep_consistency(plan, block, state) -> float:
-    return 0.0  # TODO
+    """Actual bedtime (self-reported, previous night) vs. the target
+    sleep-window start — allow ±45min before penalising (sleep.yaml
+    sleep_consistency rule)."""
+    actual = getattr(state, "actual_bedtime", None)
+    target = getattr(state, "sleep_window_start", None)
+    if actual is None or target is None:
+        return 0.0
+    actual_min = actual.hour * 60 + actual.minute
+    target_min = target.hour * 60 + target.minute
+    delta = abs(actual_min - target_min)
+    delta = min(delta, 1440 - delta)  # wrap across midnight
+    return variance_breach(delta, 0, 45)
 
 
 @severity("binary_alternative_reduces_sleep_below_min")
@@ -298,7 +313,22 @@ def _fit_late(plan, block, state) -> float:
 
 @severity("proportional_below_min_post_meal_gap")
 def _fit_post_meal(plan, block, state) -> float:
-    return 0.0  # TODO
+    """Exercising too soon after eating — gap to the nearest prior meal
+    should be >= 60 min. Plan-shape only, no state dependency."""
+    target = 60.0
+    meals = sorted(
+        (b for b in plan.blocks if getattr(b, "kind", None) == "meal"),
+        key=lambda x: x.start,
+    )
+    worst = 0.0
+    for ex in (b for b in plan.blocks if getattr(b, "kind", None) == "exercise"):
+        prior = [m for m in meals if m.end <= ex.start]
+        if not prior:
+            continue
+        nearest = max(prior, key=lambda m: m.end)
+        gap = (ex.start - nearest.end).total_seconds() / 60
+        worst = max(worst, proportional_below_min(gap, target))
+    return soft(worst)
 
 
 @severity("proportional_above_max_session_duration")
@@ -331,7 +361,9 @@ def _diet_spacing(plan, block, state) -> float:
 
 @severity("binary_screen_within_45min_of_sleep")
 def _sleep_screens(plan, block, state) -> float:
-    return 0.0  # TODO (needs user log, not plan)
+    """Self-reported in the previous night's check-in — no plan signal
+    can tell us this happened."""
+    return 1.0 if getattr(state, "screen_within_45min_of_sleep", None) else 0.0
 
 
 @severity("binary_no_winddown_block")
@@ -344,7 +376,7 @@ def _sleep_winddown(plan, block, state) -> float:
 
 @severity("binary_caffeine_after_14")
 def _sleep_caffeine(plan, block, state) -> float:
-    return 0.0  # TODO (user log)
+    return 1.0 if getattr(state, "caffeine_after_14", None) else 0.0
 
 
 @severity("proportional_above_max_deepwork")
@@ -367,7 +399,7 @@ def _learn_morning(plan, block, state) -> float:
 
 @severity("binary_phone_present_during_deepwork")
 def _learn_distract(plan, block, state) -> float:
-    return 0.0  # TODO
+    return 1.0 if getattr(state, "phone_present_during_deepwork", None) else 0.0
 
 
 @severity("count_above_max_meetings")
@@ -405,7 +437,12 @@ def _mental_breaks(plan, block, state) -> float:
 
 @severity("binary_no_social_contact_24h")
 def _mental_social(plan, block, state) -> float:
-    return 0.0  # TODO (event log)
+    """Violation only if the user explicitly logged "no contact" — None
+    (never asked / not logged) stays advisory, not a violation."""
+    flag = getattr(state, "social_contact_24h", None)
+    if flag is None:
+        return 0.0
+    return 0.0 if flag else 1.0
 
 
 # ---------------------------------------------------------------------------
@@ -432,7 +469,13 @@ def _pref_steps(plan, block, state) -> float:
 
 @satisfaction("binary_load_increased_wow")
 def _pref_overload(plan, block, state) -> float:
-    return 0.0  # TODO
+    """This week's exercise-session count vs. last week's. No prior-week
+    baseline yet (new user) → not satisfied, not penalised — 0.0."""
+    prior = getattr(state, "weekly_fitness_sessions_prior", 0)
+    current = getattr(state, "weekly_fitness_sessions", 0)
+    if prior <= 0:
+        return 0.0
+    return 1.0 if current > prior else 0.0
 
 
 @satisfaction("proportional_home_cooked_ratio")
@@ -455,27 +498,33 @@ def _pref_fiber(plan, block, state) -> float:
 
 @satisfaction("binary_meal_times_within_30min")
 def _pref_meal_times(plan, block, state) -> float:
-    return 0.0  # TODO
+    return 1.0 if getattr(state, "meal_times_consistent", None) else 0.0
 
 
 @satisfaction("binary_recall_logged")
 def _pref_recall(plan, block, state) -> float:
-    return 0.0  # TODO
+    return 1.0 if getattr(state, "recall_logged", None) else 0.0
 
 
 @satisfaction("binary_reviewed_within_48h")
 def _pref_spaced(plan, block, state) -> float:
-    return 0.0  # TODO
+    return 1.0 if getattr(state, "reviewed_within_48h", None) else 0.0
 
 
 @satisfaction("binary_one_topic_per_block")
 def _pref_single(plan, block, state) -> float:
-    return 1.0  # TODO
+    """Plan-shape only: a deep_work/shallow block carrying more than one
+    tag is treated as mixing topics."""
+    for b in plan.blocks:
+        if getattr(b, "kind", None) in ("deep_work", "shallow"):
+            if len(getattr(b, "tags", None) or []) > 1:
+                return 0.0
+    return 1.0
 
 
 @satisfaction("binary_sunlight_within_60min_of_wake")
 def _pref_light(plan, block, state) -> float:
-    return 0.0  # TODO
+    return 1.0 if getattr(state, "sunlight_within_60min", None) else 0.0
 
 
 @satisfaction("binary_env_optimized")
@@ -541,7 +590,14 @@ def _pref_reflect(plan, block, state) -> float:
 @dataclass
 class SeveritySignal:
     """Lightweight container carrying state inputs into severity functions.
-    Keeps signature stable as new fields are added without churning every fn."""
+    Keeps signature stable as new fields are added without churning every fn.
+
+    Built by `services.severity_state.build_severity_signal`. Fields below
+    with no data source anywhere in ARO yet (diet macros, step count,
+    home-cooked ratio, scroll time, env_optimized) keep their defaults —
+    wiring real nutrition/fitness-tracker/screen-time integrations is a new
+    feature, not part of this fix.
+    """
     yesterday_checkin: Any | None = None
     sleep_window_start: Any | None = None
     fixed_events: list[Any] | None = None
@@ -552,6 +608,7 @@ class SeveritySignal:
     target_kcal: float | None = None
     actual_kcal: float | None = None
     weekly_fitness_sessions: int = 0
+    weekly_fitness_sessions_prior: int = 0
     weekly_ultraprocessed_meals: int = 0
     actual_steps: int = 0
     home_cooked_meals: int = 0
@@ -562,3 +619,14 @@ class SeveritySignal:
     weekly_networking_done: bool = False
     scroll_minutes_today: int = 0
     reflection_logged_today: bool = False
+    # Self-reported in the prior night's check-in (see checkins.py `answers`,
+    # parsed by severity_state.py) — None means "not logged", not "false".
+    caffeine_after_14: bool | None = None
+    screen_within_45min_of_sleep: bool | None = None
+    phone_present_during_deepwork: bool | None = None
+    social_contact_24h: bool | None = None
+    recall_logged: bool | None = None
+    reviewed_within_48h: bool | None = None
+    sunlight_within_60min: bool | None = None
+    meal_times_consistent: bool | None = None
+    actual_bedtime: Any | None = None

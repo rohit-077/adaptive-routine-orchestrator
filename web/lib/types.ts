@@ -4,9 +4,14 @@
 export type Domain = "fitness" | "diet" | "learning" | "sleep" | "career" | "mental";
 export type Difficulty = "easy" | "medium" | "hard";
 export type Tier = "hard" | "soft" | "preferences";
+// Matches api/schemas.py BlockKind exactly — was badly out of sync
+// ("study"/"work"/"meditation"/"career"/"other", none of which the backend
+// ever sends) until the production-readiness pass caught it.
 export type BlockKind =
-  | "exercise" | "study" | "sleep" | "meal" | "work"
-  | "meditation" | "career" | "other";
+  | "deep_work" | "shallow" | "exercise" | "meal" | "meal_prep"
+  | "grocery" | "sleep" | "wind_down" | "nap" | "meeting" | "admin"
+  | "networking" | "review" | "rest" | "mental_offload"
+  | "mindfulness" | "social" | "reflection";
 export type BlockStatus = "pending" | "done" | "skipped" | "partial";
 export type Outcome = "done" | "skipped" | "partial";
 export type Strategy = "push" | "consistent" | "reduce";

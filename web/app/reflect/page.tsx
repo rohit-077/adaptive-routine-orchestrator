@@ -7,7 +7,7 @@ import { Card, CardTitle } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
 import { Pill } from "../../components/ui/Pill";
 import { Chip } from "../../components/ui/Toggle";
-import { Textarea } from "../../components/ui/Input";
+import { Input, Textarea } from "../../components/ui/Input";
 import { Score } from "../../components/ui/Score";
 import { ErrorBanner } from "../../components/ui/Empty";
 import {
@@ -434,6 +434,34 @@ const HIGH_MOOD_CHIPS = [
 type Page = "scores" | "reasons";
 type Mode = "loading" | "fresh" | "already_done" | "editing";
 
+// ---------------------------------------------------------------------------
+// "Quick signals" — self-reported yesterday-behaviour used by scoring rules
+// that can't be observed from the plan itself (see api/scoring/severity.py
+// + api/services/severity_state.py). Optional; folded into the same
+// `answers` blob as everything else. Gated by block kind so we don't ask
+// about deep-work distractions on a day with no deep-work block, etc.
+// ---------------------------------------------------------------------------
+
+type QuickFlag = "yes" | "no" | null;
+
+const QUICK_SLEEP_QUESTIONS: Array<{ q: string; label: string }> = [
+  { q: "caffeine_after_14", label: "Caffeine after 2pm?" },
+  { q: "screen_before_sleep", label: "Screens within 45 min of bed?" },
+];
+const QUICK_DEEPWORK_QUESTIONS: Array<{ q: string; label: string }> = [
+  { q: "phone_during_deepwork", label: "Phone present during deep work?" },
+  { q: "recall_logged", label: "Did active-recall practice?" },
+  { q: "spaced_review_done", label: "Reviewed material from 48h+ ago?" },
+];
+const QUICK_GENERAL_QUESTIONS: Array<{ q: string; label: string }> = [
+  { q: "social_contact_24h", label: "Real social contact today?" },
+  { q: "sunlight_within_60min", label: "Sunlight within 60 min of waking?" },
+  { q: "meal_times_consistent", label: "Meals around your usual times?" },
+];
+const ALL_QUICK_QS = new Set(
+  [...QUICK_SLEEP_QUESTIONS, ...QUICK_DEEPWORK_QUESTIONS, ...QUICK_GENERAL_QUESTIONS].map((x) => x.q),
+);
+
 export default function ReflectPage() {
   const router = useRouter();
   const [plan, setPlan] = useState<Awaited<ReturnType<typeof getToday>> | null>(null);
@@ -446,6 +474,8 @@ export default function ReflectPage() {
   const [motivationNote, setMotivationNote] = useState("");
   const [moodReasons, setMoodReasons] = useState<string[]>([]);
   const [moodNote, setMoodNote] = useState("");
+  const [quickFlags, setQuickFlags] = useState<Record<string, QuickFlag>>({});
+  const [bedtimeActual, setBedtimeActual] = useState("");
   const [page, setPage] = useState<Page>("scores");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -465,6 +495,12 @@ export default function ReflectPage() {
   function keyOf(b: PlanBlock, i: number): string {
     return b.block_id || `idx-${i}`;
   }
+
+  const hasSleepBlock = useMemo(() => blocks.some((b) => b.kind === "sleep"), [blocks]);
+  const hasDeepWorkBlock = useMemo(
+    () => blocks.some((b) => b.kind === "deep_work" || b.kind === "shallow"),
+    [blocks],
+  );
 
   const [priorPlan, setPriorPlan] = useState<{ plan_id: string; date: string } | null>(null);
 
@@ -575,6 +611,8 @@ export default function ReflectPage() {
       const k = keyOf(b, i);
       initial[k] = { block_id: k, score: null, reasons: [], freetext: "" };
     }
+    const flags: Record<string, QuickFlag> = {};
+    let bedtime = "";
     for (const a of existing.answers) {
       if (a.q === "motivation") {
         const n = Number(a.a);
@@ -591,6 +629,8 @@ export default function ReflectPage() {
         continue;
       }
       if (a.q === "mood_note") { setMoodNote(a.a || ""); continue; }
+      if (a.q === "bedtime_actual") { bedtime = a.a || ""; continue; }
+      if (ALL_QUICK_QS.has(a.q)) { flags[a.q] = a.a === "true" ? "yes" : "no"; continue; }
       const k = a.block_id;
       if (!k || !initial[k]) continue;
       if (a.q === "task_score") {
@@ -604,6 +644,8 @@ export default function ReflectPage() {
     }
     if (existing.mood != null) setMood(existing.mood);
     setTasks(initial);
+    setQuickFlags(flags);
+    setBedtimeActual(bedtime);
     setPage("scores");
     setMode("editing");
   }
@@ -650,6 +692,24 @@ export default function ReflectPage() {
         answers.push({ q: "task_note", block_id: k, a: t.freetext.trim() });
       }
     });
+    for (const { q } of QUICK_SLEEP_QUESTIONS) {
+      if (hasSleepBlock && quickFlags[q]) {
+        answers.push({ q, a: quickFlags[q] === "yes" ? "true" : "false" });
+      }
+    }
+    if (hasSleepBlock && bedtimeActual) {
+      answers.push({ q: "bedtime_actual", a: bedtimeActual });
+    }
+    for (const { q } of QUICK_DEEPWORK_QUESTIONS) {
+      if (hasDeepWorkBlock && quickFlags[q]) {
+        answers.push({ q, a: quickFlags[q] === "yes" ? "true" : "false" });
+      }
+    }
+    for (const { q } of QUICK_GENERAL_QUESTIONS) {
+      if (quickFlags[q]) {
+        answers.push({ q, a: quickFlags[q] === "yes" ? "true" : "false" });
+      }
+    }
     try {
       const r = await submitCheckin({
         date: plan?.date ?? todayIso(),
@@ -862,6 +922,14 @@ export default function ReflectPage() {
               tone="border-sage-200 bg-sage-50"
             />
           )}
+          <QuickSignalsCard
+            hasSleepBlock={hasSleepBlock}
+            hasDeepWorkBlock={hasDeepWorkBlock}
+            flags={quickFlags}
+            onFlag={(q, v) => setQuickFlags((prev) => ({ ...prev, [q]: v }))}
+            bedtimeActual={bedtimeActual}
+            onBedtimeActual={setBedtimeActual}
+          />
           {blocks.map((b, i) => {
             const k = keyOf(b, i);
             const t = tasks[k];
@@ -1006,6 +1074,68 @@ function FollowupCard({
         />
       </div>
     </div>
+  );
+}
+
+function QuickToggleRow({
+  label, value, onChange,
+}: { label: string; value: QuickFlag; onChange: (v: QuickFlag) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2 py-2">
+      <p className="text-sm text-cocoa-700">{label}</p>
+      <div className="flex gap-1.5">
+        <Chip selected={value === "yes"} onClick={() => onChange(value === "yes" ? null : "yes")}>
+          Yes
+        </Chip>
+        <Chip selected={value === "no"} onClick={() => onChange(value === "no" ? null : "no")}>
+          No
+        </Chip>
+      </div>
+    </div>
+  );
+}
+
+function QuickSignalsCard({
+  hasSleepBlock, hasDeepWorkBlock, flags, onFlag, bedtimeActual, onBedtimeActual,
+}: {
+  hasSleepBlock: boolean;
+  hasDeepWorkBlock: boolean;
+  flags: Record<string, QuickFlag>;
+  onFlag: (q: string, v: QuickFlag) => void;
+  bedtimeActual: string;
+  onBedtimeActual: (v: string) => void;
+}) {
+  if (!hasSleepBlock && !hasDeepWorkBlock && QUICK_GENERAL_QUESTIONS.length === 0) return null;
+  return (
+    <Card>
+      <p className="text-sm font-medium text-cocoa-900">A few quick signals</p>
+      <p className="mt-0.5 text-xs text-cocoa-500">
+        Optional — helps tune tomorrow&apos;s plan.
+      </p>
+      <div className="mt-1 divide-y divide-cream-200">
+        {hasSleepBlock && (
+          <>
+            {QUICK_SLEEP_QUESTIONS.map(({ q, label }) => (
+              <QuickToggleRow key={q} label={label} value={flags[q] ?? null} onChange={(v) => onFlag(q, v)} />
+            ))}
+            <div className="py-2">
+              <Input
+                type="time"
+                label="Actual bedtime"
+                value={bedtimeActual}
+                onChange={(e) => onBedtimeActual(e.target.value)}
+              />
+            </div>
+          </>
+        )}
+        {hasDeepWorkBlock && QUICK_DEEPWORK_QUESTIONS.map(({ q, label }) => (
+          <QuickToggleRow key={q} label={label} value={flags[q] ?? null} onChange={(v) => onFlag(q, v)} />
+        ))}
+        {QUICK_GENERAL_QUESTIONS.map(({ q, label }) => (
+          <QuickToggleRow key={q} label={label} value={flags[q] ?? null} onChange={(v) => onFlag(q, v)} />
+        ))}
+      </div>
+    </Card>
   );
 }
 

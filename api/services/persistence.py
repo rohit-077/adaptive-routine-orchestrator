@@ -41,6 +41,7 @@ from ..scoring.dynamic_state import (
     compute_dynamic_state,
 )
 from . import memory
+from .severity_state import build_severity_signal
 
 log = logging.getLogger(__name__)
 
@@ -535,6 +536,13 @@ def _load_planner_inputs(s, user: models.User, plan_date: date_cls) -> dict[str,
             }
             break
 
+    # The severity/satisfaction functions in scoring/severity.py need real
+    # data, not the None every caller used to implicitly pass — see
+    # services/severity_state.py for why this was silently dead before.
+    severity_state = build_severity_signal(
+        s, user, plan_date, cons_rows=cons_rows, cal_rows=cal_rows,
+    )
+
     return {
         "user_profile": {
             "id": str(uid),
@@ -551,6 +559,7 @@ def _load_planner_inputs(s, user: models.User, plan_date: date_cls) -> dict[str,
         "patterns": patterns,
         "difficulty": difficulty_snapshot,
         "dynamic_state": dynamic_state,
+        "severity_state": severity_state,
         # Frozen-snapshot inputs for plans.scoring (§10):
         "difficulty_snapshot": difficulty_snapshot,
         "overrides_snapshot": overrides_snapshot,
