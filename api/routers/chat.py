@@ -20,13 +20,14 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..agents import assistant
 from ..db import models
+from ..rate_limit import limiter
 from ._deps import current_user_id, db_session
 
 log = logging.getLogger(__name__)
@@ -307,7 +308,9 @@ def delete_conversation(
 
 
 @router.post("/{conv_id}/messages", response_model=MessageOut)
+@limiter.limit("30/hour")
 def send_message(
+    request: Request,
     conv_id: UUID,
     payload: MessageIn,
     user_id: UUID = Depends(current_user_id),

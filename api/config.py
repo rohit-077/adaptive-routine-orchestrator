@@ -1,5 +1,14 @@
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Values that must never be accepted as a real JWT secret — the old committed
+# default, plus a few common placeholders someone might copy-paste in.
+_INSECURE_JWT_SECRETS = {
+    "dev-only-change-me-please-change-me-please-change-me",
+    "changeme",
+    "secret",
+    "",
+}
 
 
 class Settings(BaseSettings):
@@ -10,7 +19,14 @@ class Settings(BaseSettings):
     web_base_url: str = "http://localhost:3000"
     log_level: str = "INFO"
 
+    # Dev-only auth shortcut (X-User-Id header instead of a real JWT).
+    # Requires BOTH app_env in {"dev","test"} AND this flag — double opt-in
+    # so a misconfigured deploy can't leave it live by accident.
     dev_user_id: str = "00000000-0000-0000-0000-000000000001"
+    allow_dev_auth_bypass: bool = False
+
+    # Comma-separated list of allowed browser origins for CORS.
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     database_url: str
     database_pool_size: int = 5
@@ -68,10 +84,27 @@ class Settings(BaseSettings):
     feature_weekly_review: bool = True
     feature_debates_tab: bool = True
 
-    # Auth (email + password → JWT). Replace the dev secret in any non-local env.
-    jwt_secret: str = "dev-only-change-me-please-change-me-please-change-me"
+    # Auth (email + password → JWT). Required — no insecure default. Generate
+    # with `openssl rand -hex 32`.
+    jwt_secret: str
     jwt_alg: str = "HS256"
     jwt_ttl_hours: int = 24 * 30  # 30 days
+
+    @field_validator("jwt_secret")
+    @classmethod
+    def _reject_insecure_jwt_secret(cls, v: str) -> str:
+        if v in _INSECURE_JWT_SECRETS:
+            raise ValueError(
+                "JWT_SECRET is unset or set to a known placeholder value. "
+                "Generate a real secret, e.g. `openssl rand -hex 32`."
+            )
+        if len(v) < 16:
+            raise ValueError("JWT_SECRET must be at least 16 characters.")
+        return v
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
 
 settings = Settings()

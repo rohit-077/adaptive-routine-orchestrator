@@ -22,8 +22,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
 from .config import settings
+from .rate_limit import limiter
 from .routers import (
     admin as admin_router,
     auth as auth_router,
@@ -104,11 +107,15 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # Permissive CORS for local dev so the browser can hit FastAPI directly
-    # (bypassing Next's rewrite proxy, which idle-times-out at ~30s).
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+    # CORS origins come from settings.cors_origins (CORS_ORIGINS env var,
+    # comma-separated) — defaults to localhost for dev, set to the real web
+    # origin(s) in prod.
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+        allow_origins=settings.cors_origins_list,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

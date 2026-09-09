@@ -28,6 +28,7 @@ dependencies = [
     "bcrypt>=4.2",
     "pyjwt>=2.10",
     "email-validator>=2.2",
+    "slowapi>=0.1.9",
 ]
 
 [project.optional-dependencies]

@@ -1,7 +1,7 @@
 // Typed fetch wrapper for /api/v1.
 // Auth: Authorization: Bearer <jwt> issued by /auth/login. Falls back to
-// X-User-Id (api_contract.md §0) only when no token is stored — useful for
-// the dev seed user.
+// X-User-Id (api_contract.md §0) only when no token is stored, and only
+// outside a production build — useful for the dev seed user, never live.
 
 import type { ApiError } from "./types";
 
@@ -28,6 +28,10 @@ export function clearSession() {
 }
 
 function devUserId(): string | undefined {
+  // Never honour the dev bypass in a production build — this branch is
+  // dead-code-eliminated by Next's bundler since NODE_ENV is statically
+  // "production" for `next build`.
+  if (process.env.NODE_ENV === "production") return undefined;
   if (typeof window !== "undefined") {
     const stored = window.localStorage?.getItem(USER_ID_KEY);
     if (stored) return stored;

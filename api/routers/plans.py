@@ -20,12 +20,13 @@ from datetime import date as date_cls, timedelta
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import models
+from ..rate_limit import limiter
 from ..seed import load_templates
 from ._deps import current_user_id, db_session
 
@@ -318,7 +319,9 @@ class GenerateIn(BaseModel):
 
 
 @router.post("/generate", response_model=dict[str, Any], status_code=status.HTTP_200_OK)
+@limiter.limit("20/hour")
 def generate_plan(
+    request: Request,
     payload: GenerateIn,
     user_id: UUID = Depends(current_user_id),
     s: Session = Depends(db_session),
@@ -415,7 +418,9 @@ def _serialise_blocks(plan) -> list[dict[str, Any]]:
 
 
 @router.post("/{plan_id}/modify", response_model=dict[str, Any])
+@limiter.limit("20/hour")
 def modify_plan(
+    request: Request,
     plan_id: UUID,
     payload: ModifyIn,
     user_id: UUID = Depends(current_user_id),

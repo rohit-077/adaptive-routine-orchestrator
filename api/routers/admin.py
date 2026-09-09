@@ -3,8 +3,9 @@
 Spec: api_contract.md §6.
 
 Manually triggers the Reflection Agent's Mode B (pattern synthesis) for the
-current user. Normally runs via the nightly scheduler. Guarded by
-`APP_ENV != "prod"` — returns 404 in prod.
+current user. Normally runs via the nightly scheduler. Guarded the same way
+as the X-User-Id auth bypass (see `_deps.py`): requires `app_env` in
+{"dev","test"} AND `settings.allow_dev_auth_bypass` — returns 404 otherwise.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ def synthesize(
     user_id: UUID = Depends(current_user_id),
     s: Session = Depends(db_session),
 ) -> dict[str, Any]:
-    if settings.app_env == "prod":
+    if not (settings.app_env in {"dev", "test"} and settings.allow_dev_auth_bypass):
         raise HTTPException(status_code=404, detail="Not found")
     if s.get(models.User, user_id) is None:
         raise HTTPException(status_code=404, detail="User not found")

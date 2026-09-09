@@ -3,7 +3,9 @@
   - `current_user_id`: resolves the caller's UUID from either:
       1. `Authorization: Bearer <jwt>` (preferred — issued by /auth/login)
       2. `X-User-Id` header (dev fallback per api_contract.md §0; only
-         active when `app_env == "dev"`).
+         active when `app_env` is "dev" or "test" AND
+         `settings.allow_dev_auth_bypass` is explicitly true — double
+         opt-in so a misconfigured deploy can't leave it live).
   - `db_session`: per-request SQLAlchemy session — yielded so it auto-closes.
   - `problem_response`: RFC 7807 Problem Details builder.
 """
@@ -60,9 +62,14 @@ def current_user_id(
             )
         return _decode_bearer(token)
 
-    # Dev fallback — only honoured outside production. Lets the existing
-    # X-User-Id flow keep working without churn.
-    if x_user_id and settings.app_env != "prod":
+    # Dev fallback — requires an allow-listed env AND an explicit opt-in
+    # flag, not just "not prod". Prevents a misconfigured app_env from
+    # silently leaving auth bypassed.
+    if (
+        x_user_id
+        and settings.app_env in {"dev", "test"}
+        and settings.allow_dev_auth_bypass
+    ):
         try:
             return UUID(x_user_id)
         except ValueError as exc:

@@ -17,13 +17,14 @@ from uuid import UUID
 
 import bcrypt
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import models
+from ..rate_limit import limiter
 from ._deps import current_user_id, db_session
 
 log = logging.getLogger(__name__)
@@ -93,7 +94,8 @@ def _normalize_email(email: str) -> str:
     status_code=status.HTTP_201_CREATED,
     summary="Create an account; returns a JWT.",
 )
-def signup(payload: SignupIn, s: Session = Depends(db_session)) -> AuthOut:
+@limiter.limit("5/hour")
+def signup(request: Request, payload: SignupIn, s: Session = Depends(db_session)) -> AuthOut:
     email = _normalize_email(payload.email)
     existing = s.execute(
         select(models.User).where(models.User.email == email)
@@ -130,7 +132,8 @@ def signup(payload: SignupIn, s: Session = Depends(db_session)) -> AuthOut:
     response_model=AuthOut,
     summary="Exchange email + password for a JWT.",
 )
-def login(payload: LoginIn, s: Session = Depends(db_session)) -> AuthOut:
+@limiter.limit("5/minute")
+def login(request: Request, payload: LoginIn, s: Session = Depends(db_session)) -> AuthOut:
     email = _normalize_email(payload.email)
     user = s.execute(
         select(models.User).where(models.User.email == email)
