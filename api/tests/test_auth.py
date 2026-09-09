@@ -82,7 +82,10 @@ def test_login_unknown_email_rejected_generically(client, make_user):
         json={"email": "does-not-exist@example.com", "password": "nope"},
     )
     assert wrong_pw.status_code == unknown_email.status_code == 401
-    assert wrong_pw.json()["detail"] == unknown_email.json()["detail"]
+    # RFC 7807 Problem Details: the message lands in "title" (see
+    # problem_response() in _deps.py) — "detail" is only populated for
+    # RequestValidationError, not a plain HTTPException(detail=<str>).
+    assert wrong_pw.json()["title"] == unknown_email.json()["title"]
 
 
 def test_me_requires_auth(client):
@@ -133,7 +136,7 @@ def test_logout_revokes_token(client, make_user):
 
     after_logout = client.get("/api/v1/auth/me", headers=headers)
     assert after_logout.status_code == 401
-    assert "revoked" in after_logout.json().get("detail", "")
+    assert "revoked" in after_logout.json().get("title", "")
 
 
 def test_logout_without_auth_header_is_a_noop(client):
